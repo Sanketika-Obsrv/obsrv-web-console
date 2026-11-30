@@ -25,7 +25,8 @@ import {
     useReadUploadedFiles,
     useUpdateDataset,
     useUploadToUrl,
-    useUploadUrls
+    useUploadUrls,
+    getDatasetSaveErrorMessage
 } from 'services/dataset';
 import { readJsonFileContents } from 'services/utils';
 import { theme } from 'theme';
@@ -130,8 +131,9 @@ const Ingestion = () => {
         data: updateDatasetData,
         mutate: updateDatasetMutate,
         isPending: isUpdateLoading,
-        isError: isErrorUpdate
-    } = useUpdateDataset();
+        isError: isErrorUpdate,
+        error: updateError
+    } = useUpdateDataset({ suppressErrorAlert: true });
 
     const extractValidJsonFromMultipart = (multipartData: string): string => {
         const boundaryPattern = /------WebKitFormBoundary[\s\S]*?\r?\n\r?\n/;
@@ -487,7 +489,7 @@ const Ingestion = () => {
                         <Retry
                             buttonLabel="Retry"
                             onButtonClick={() => navigate(0)}
-                            description="Something went wrong."
+                            description={isErrorUpdate ? getDatasetSaveErrorMessage(updateError) : 'Something went wrong.'}
                         />
                     ) : (
                         <>
