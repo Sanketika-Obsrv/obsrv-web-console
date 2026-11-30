@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState } from 'react';
+import React, {useCallback, useEffect, useState } from 'react';
 import Action from 'components/ActionButtons/Actions';
 import { Alert, AlertTitle, Box, Button } from '@mui/material';
 import KeyboardBackspaceIcon from '@mui/icons-material/KeyboardBackspace';
@@ -19,10 +19,10 @@ import { useFetchDatasetsById, useDatasetList, useUpdateDataset, useFetchDenormP
 import { TransformationMode } from 'types/datasets';
 import { useNavigate, useParams } from 'react-router-dom';
 import Loader from 'components/Loader';
-import { useDetectPiiFields } from 'services/system';
 import { pickDenormFieldPaths, setAdditionalProperties, unflattenObject } from 'services/json-schema';
 import ProcessingHelpText from 'assets/help/processing';
-import { hasRealSample, selectDenormWarning, selectPiiDetectionEvent } from './piiDetection';
+import { hasRealSample, selectDenormWarning } from './piiDetection';
+import { usePiiSuggestions } from './usePiiSuggestions';
 export const extractTransformationOptions = (schema: any, path: string[] = []): string[] => {
     const options: string[] = [];
 
@@ -164,8 +164,6 @@ const Processing: React.FC = () => {
         status: ['Live']
     });
 
-    const { mutate: detectPiiFieldMutate, data: piiSuggestionResponse } = useDetectPiiFields();
-
     const hasDenormFields = !_.isEmpty(_.get(datasetData, 'denorm_config.denorm_fields'));
 
     const { data: denormPreview, isSuccess: denormPreviewSuccess, isError: denormPreviewFailed } = useFetchDenormPreviewEvent({
@@ -183,7 +181,13 @@ const Processing: React.FC = () => {
 
     const [highlightedSection, setHighlightedSection] = useState<string | null>(null);
 
-    const [piiSuggestions, setPiiSuggestions] = useState<any>([]);
+    const [piiSuggestions, setPiiSuggestions] = usePiiSuggestions({
+        datasetId,
+        ownSampleEvent,
+        hasDenormFields,
+        preview: { success: denormPreviewSuccess, failed: denormPreviewFailed, event: denormPreviewEvent },
+        versionKey: _.get(datasetData, 'version_key')
+    });
     const datasetListResponse = datasetList.isSuccess && datasetList.data;
 
     useEffect(() => {
@@ -193,48 +197,6 @@ const Processing: React.FC = () => {
             setMasterDatasets(masterDatasetResult);
         }
     }, [datasetListResponse]);
-
-    const lastDetectedEvent = useRef<string | null>(null);
-
-    useEffect(() => {
-        const eventToCheck = selectPiiDetectionEvent(ownSampleEvent, hasDenormFields, {
-            success: denormPreviewSuccess,
-            failed: denormPreviewFailed,
-            event: denormPreviewEvent
-        });
-        if (eventToCheck === undefined) return;
-        // A save refetches the dataset and then the preview, usually to the same event; detect it once.
-        const eventKey = JSON.stringify(eventToCheck);
-        if (eventKey === lastDetectedEvent.current) return;
-        lastDetectedEvent.current = eventKey;
-        if (_.isEmpty(eventToCheck)) {
-            setPiiSuggestions([]);
-            return;
-        }
-        detectPiiFieldMutate({ event: eventToCheck, datasetId }, {
-            onError: () => {
-                lastDetectedEvent.current = null;
-            }
-        });
-    }, [detectPiiFieldMutate, datasetId, ownSampleEvent, hasDenormFields, denormPreviewSuccess, denormPreviewFailed, denormPreviewEvent]);
-
-    useEffect(() => {
-        if (piiSuggestionResponse !== undefined) {
-            const piiSuggestionResult = _.uniqBy(
-                _.map(piiSuggestionResponse, (ele: any) => ({
-                    isModified: true,
-                    column: _.get(ele, 'field'),
-                    transformationType: 'mask',
-                    transformationMode: 'Strict',
-                    dataType: 'string',
-                    isSuggestedField: true
-                })),
-                'column'
-            );
-
-            setPiiSuggestions(piiSuggestionResult);
-        }
-    }, [piiSuggestionResponse]);
 
     const transformationOptions = extractTransformationOptions(datasetData?.data_schema || {});
 

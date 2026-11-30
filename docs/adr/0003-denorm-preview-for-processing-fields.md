@@ -18,6 +18,7 @@ PII suggestions in the Processing step ran only on the dataset's own sample even
 - The Dedup Key options are left as they are. Dedup runs in the preprocessor, before the denormalizer, so a joined field doesn't exist yet when the dedup key is read.
 - The JSONata playground needs real nesting, so the preview is un-flattened with `unflattenObject` (`services/json-schema.ts`). When a base field and a joined field share a name, the joined object wins, matching `event.put(outField, …)` in the denormalizer.
 - The preview query is invalidated after every dataset save, because adding a second denorm field changes `denorm_config` without changing the query key.
+- PII detection (`usePiiSuggestions`) runs once per distinct event, so the refetches after a save don't repeat it. After a failed call it's retried on the next save. Suggestions are cleared when there's nothing to check, none are found, or detection fails.
 
 ## When the preview is unavailable
 
