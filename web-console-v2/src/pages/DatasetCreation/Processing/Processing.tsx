@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState } from 'react';
+import React, {useCallback, useEffect, useMemo, useState } from 'react';
 import Action from 'components/ActionButtons/Actions';
 import { Alert, AlertTitle, Box, Button } from '@mui/material';
 import KeyboardBackspaceIcon from '@mui/icons-material/KeyboardBackspace';
@@ -198,9 +198,10 @@ const Processing: React.FC = () => {
         }
     }, [datasetListResponse]);
 
-    const transformationOptions = extractTransformationOptions(datasetData?.data_schema || {});
+    const dataSchema = datasetData?.data_schema;
+    const transformationOptions = useMemo(() => extractTransformationOptions(dataSchema || {}), [dataSchema]);
 
-    const transformationOptionsWithType = extractTransformationOptionsWithType(datasetData?.data_schema || {}); 
+    const transformationOptionsWithType = useMemo(() => extractTransformationOptionsWithType(dataSchema || {}), [dataSchema]);
 
     const excludedKeywords = ['date', 'timestamp', 'date-time', 'epoch'];
 
@@ -212,17 +213,20 @@ const Processing: React.FC = () => {
     }  
     ));
 
-    const jsonData = _.get(datasetData, ['sample_data']) || {};
+    const sampleData = datasetData?.sample_data;
+    const jsonData = useMemo(() => sampleData || {}, [sampleData]);
 
     const isUsableDenormPreview = hasDenormFields && denormPreviewSuccess && hasRealSample(denormPreviewEvent);
-    const denormOutFields: string[] = _.compact(_.map(_.get(datasetData, 'denorm_config.denorm_fields'), 'denorm_out_field'));
-    const denormFieldPaths = isUsableDenormPreview
-        ? pickDenormFieldPaths(denormPreviewEvent, denormOutFields)
-        : [];
-    const transformationOptionsWithDenorm = _.union(transformationOptions, denormFieldPaths);
-    const jsonDataWithDenorm = isUsableDenormPreview
-        ? { mergedEvent: unflattenObject(denormPreviewEvent) }
-        : jsonData;
+    const denormFields = _.get(datasetData, 'denorm_config.denorm_fields');
+    const transformationOptionsWithDenorm = useMemo(() => {
+        if (!isUsableDenormPreview) return transformationOptions;
+        const denormOutFields: string[] = _.compact(_.map(denormFields, 'denorm_out_field'));
+        return _.union(transformationOptions, pickDenormFieldPaths(denormPreviewEvent, denormOutFields));
+    }, [isUsableDenormPreview, transformationOptions, denormFields, denormPreviewEvent]);
+    const jsonDataWithDenorm = useMemo(
+        () => (isUsableDenormPreview ? { mergedEvent: unflattenObject(denormPreviewEvent) } : jsonData),
+        [isUsableDenormPreview, denormPreviewEvent, jsonData]
+    );
     const [canProceed, setCanProceed] = useState(true);
     const processingData = mapDatasetToProcessingData(datasetData);
 
