@@ -11,6 +11,7 @@ import {
   Chip,
   Tooltip,
   InputAdornment,
+  CircularProgress,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { Dataset } from '../../types/dataset';
@@ -110,7 +111,7 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
     <Popover
       open={open}
       anchorEl={anchorEl}
-      onClose={saving ? undefined : handleClose}
+      onClose={handleClose}
       anchorOrigin={{
         vertical: 'bottom',
         horizontal: 'left',
@@ -125,6 +126,7 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
             fullWidth
             label="Edit tags..."
             inputProps={{ maxLength: 20 }}
+            disabled={saving}
             onChange={handleChange}
             onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
               if (e.key === 'Enter') addTag(e);
@@ -135,6 +137,7 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
                   <Button
                     aria-label="add item"
                     onClick={addTag}
+                    disabled={saving}
                     sx={{ mr: 1, fontSize: '1.25rem' }}
                     startIcon={<AddIcon sx={{ fontSize: '1.25rem' }} />}
                   >
@@ -165,7 +168,7 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
                         {tag}
                       </Typography>
                     }
-                    onDelete={() => deleteTag(tag)}
+                    onDelete={saving ? undefined : () => deleteTag(tag)}
                   />
                 </Tooltip>
               ))}
@@ -179,10 +182,20 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
           justifyContent="space-between"
           alignItems="center"
         >
-          <Button variant="outlined" onClick={handleClose} disabled={saving} size='small'>
+          <Button variant="outlined" onClick={handleClose} size="small">
             Discard
           </Button>
-          <Button variant="contained" onClick={saveTags} disabled={disable || saving} size='small'>
+          <Button
+            variant="contained"
+            onClick={saveTags}
+            disabled={disable || saving}
+            size="small"
+            startIcon={
+              saving ? (
+                <CircularProgress size={14} color="inherit" />
+              ) : undefined
+            }
+          >
             {saving ? 'Saving…' : 'Save'}
           </Button>
         </Box>

@@ -224,6 +224,17 @@ const DatasetList: React.FC = () => {
     updateFilteredDatasets(datasets);
   }, [datasets, updateFilteredDatasets]);
 
+  // Selected tags stay listed so a tag removed from every dataset can still be deselected.
+  useEffect(() => {
+    const allTags = _.uniq(
+      _.flatMap(datasets, (dataset) => dataset.tags || []),
+    );
+    setFilters((prev) => ({
+      ...prev,
+      tag: _.union(defaultFilters.tag, allTags, filterCriteria.tag),
+    }));
+  }, [datasets, filterCriteria.tag]);
+
 
   const handleFilterChange = (filterName: string, values: string[]) => {
     setFilterCriteria((prevCriteria) => ({
@@ -264,8 +275,13 @@ const DatasetList: React.FC = () => {
     event: React.MouseEvent<HTMLElement> | undefined,
     datasetId: string,
     actionType: string,
+    datasetStatus?: string,
   ) => {
-    const dataset = datasets.find((ds) => ds.dataset_id === datasetId);
+    const dataset = datasets.find(
+      (ds) =>
+        ds.dataset_id === datasetId &&
+        (!datasetStatus || ds.status === datasetStatus),
+    );
 
     if (dataset === undefined) {
       return;
@@ -350,13 +366,6 @@ const DatasetList: React.FC = () => {
       const versionKey = await saveDatasetTags(updateDataset, dataset, tags, initialTags);
       // Functional update, so a list change made while the save was in flight isn't overwritten.
       setDatasets((prev) => applySavedTags(prev, dataset, tags, versionKey));
-      const updatedDatasets = applySavedTags(datasets, dataset, tags, versionKey);
-  
-      const allTags = Array.from(
-        new Set(updatedDatasets.flatMap((dataset) => dataset.tags || []))
-      );
-  
-      setFilters((prev) => ({ ...prev, tag: _.union(defaultFilters.tag, allTags) }));
       showAlertMessage(dataset.name, 'success', 'Edit Tags');
       handleCloseEditTagsPopover();
     } catch (error) {
@@ -418,8 +427,13 @@ const DatasetList: React.FC = () => {
         dataset={dataset}
         draftDatasetConfigStatus={datasetConfigStatus(dataset)}
         actions={() => getActionsByStatus(dataset.status, dataset)}
-        onMenuAction={(event, datasetId: string, actionType: string) => {
-          handleMenu(event, datasetId, actionType);
+        onMenuAction={(
+          event,
+          datasetId: string,
+          actionType: string,
+          datasetStatus: string,
+        ) => {
+          handleMenu(event, datasetId, actionType, datasetStatus);
         }}
       />
     ));
