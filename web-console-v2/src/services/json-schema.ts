@@ -711,6 +711,20 @@ export const flattenObject = (obj: any) => {
     return flattenedObject;
 };
 
+export const unflattenObject = (flat: Record<string, any>) => {
+    const result: Record<string, any> = {};
+    // Shallower keys first, so a joined object replaces a same-named scalar as the denormalizer does.
+    const keys = _.sortBy(_.keys(flat), (key) => key.split('.').length);
+    for (const key of keys) {
+        // Split on dots so numeric or bracketed segments stay object keys instead of array indices.
+        _.setWith(result, key.split('.'), flat[key], (value) => (_.isObject(value) ? value : {}));
+    }
+    return result;
+};
+
+export const pickDenormFieldPaths = (event: Record<string, any>, outFields: string[]) =>
+    _.filter(_.keys(event), (key) => _.some(outFields, (outField) => _.startsWith(key, `${outField}.`)));
+
 export const getFilteredMetricData = (data: Record<string, any>[]) => {
     const columns = new Set();
 
