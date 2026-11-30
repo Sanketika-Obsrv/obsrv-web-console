@@ -23,7 +23,7 @@ interface EditDatasetTagsProps {
   anchorEl: HTMLElement | null;
   handleClose: () => void;
   dataset: Dataset;
-  handleSave: (dataset: Dataset, tags: string[], initialTags: string[]) => void;
+  handleSave: (dataset: Dataset, tags: string[], initialTags: string[]) => Promise<void>;
 }
 
 const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
@@ -76,8 +76,16 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
     }
   }
 
-  const saveTags = () => {
-    handleSave(dataset, tagsData, initialTags);
+  const [saving, setSaving] = useState(false);
+
+  // The caller closes the popover on success; on failure it stays open with the edits.
+  const saveTags = async () => {
+    setSaving(true);
+    try {
+      await handleSave(dataset, tagsData, initialTags);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement> | any) => {
@@ -102,7 +110,7 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
     <Popover
       open={open}
       anchorEl={anchorEl}
-      onClose={handleClose}
+      onClose={saving ? undefined : handleClose}
       anchorOrigin={{
         vertical: 'bottom',
         horizontal: 'left',
@@ -171,11 +179,11 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
           justifyContent="space-between"
           alignItems="center"
         >
-          <Button variant="outlined" onClick={handleClose} size='small'>
+          <Button variant="outlined" onClick={handleClose} disabled={saving} size='small'>
             Discard
           </Button>
-          <Button variant="contained" onClick={saveTags} disabled={disable} size='small'>
-            Save
+          <Button variant="contained" onClick={saveTags} disabled={disable || saving} size='small'>
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </Box>
       </Card>

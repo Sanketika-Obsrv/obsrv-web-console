@@ -347,7 +347,6 @@ const DatasetList: React.FC = () => {
     initialTags: string[],
   ) => {
     try {
-      setLoading(true);
       const versionKey = await saveDatasetTags(updateDataset, dataset, tags, initialTags);
       // Functional update, so a list change made while the save was in flight isn't overwritten.
       setDatasets((prev) => applySavedTags(prev, dataset, tags, versionKey));
@@ -357,18 +356,11 @@ const DatasetList: React.FC = () => {
         new Set(updatedDatasets.flatMap((dataset) => dataset.tags || []))
       );
   
-      const updatedFilters = {
-        ...filters,
-        tag: _.union(defaultFilters.tag, allTags),
-      };
-      setFilters(updatedFilters);
-  
-      setLoading(false);
+      setFilters((prev) => ({ ...prev, tag: _.union(defaultFilters.tag, allTags) }));
       showAlertMessage(dataset.name, 'success', 'Edit Tags');
       handleCloseEditTagsPopover();
     } catch (error) {
       showAlert(`${dataset.name} Edit Tags Failed: ${getDatasetSaveErrorMessage(error)}`, 'error');
-      setLoading(false);
     }
   };
 

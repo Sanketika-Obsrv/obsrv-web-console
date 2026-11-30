@@ -127,6 +127,7 @@ const SchemaDetails = (props: { showTableOnly?: boolean }) => {
     const [allConflictsResolved, setAllConflictsResolved] = useState(false);
     const [uploadLoading, setUploadLoading] = useState(false);
     const [isErrorUpload, setIsErrorUpload] = useState(false);
+    const [uploadError, setUploadError] = useState<string>();
 
     const [skipPageReset, setSkipPageReset] = useState(false);
     const [atleastOneFieldPresent, setAtleastOneFieldPresent] = useState(true);
@@ -641,7 +642,7 @@ const SchemaDetails = (props: { showTableOnly?: boolean }) => {
                         <Retry
                             buttonLabel="Retry"
                             onButtonClick={() => navigate(0)}
-                            description={updateDataset.isError ? getDatasetSaveErrorMessage(updateDataset.error) : 'Something went wrong.'}
+                            description={updateDataset.isError ? getDatasetSaveErrorMessage(updateDataset.error) : uploadError || 'Something went wrong.'}
                         />
                     ) : (
                         <Box
@@ -724,6 +725,7 @@ const SchemaDetails = (props: { showTableOnly?: boolean }) => {
                                                     resetColumns={resetColumns}
                                                     setUploadLoading={setUploadLoading}
                                                     setIsErrorUpload={setIsErrorUpload}
+                                                    setUploadError={setUploadError}
                                                     datasetConfig={
                                                         fetchDatasetById && fetchDatasetById.data?.dataset_config
                                                     }

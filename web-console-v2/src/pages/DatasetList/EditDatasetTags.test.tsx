@@ -27,3 +27,23 @@ test('Save leaves closing to the caller, so a failed save keeps the edits on scr
   expect(handleSave).toHaveBeenCalledWith(dataset, ['old', 'NEW'], ['old']);
   expect(handleClose).not.toHaveBeenCalled();
 });
+
+test('Save is disabled while saving, so a double click sends one save', () => {
+  const handleSave = jest.fn(() => new Promise<void>(() => undefined));
+  render(
+    <EditDatasetTags
+      open
+      anchorEl={document.body}
+      dataset={dataset}
+      handleSave={handleSave}
+      handleClose={jest.fn()}
+    />,
+  );
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'new' } });
+  fireEvent.click(screen.getByRole('button', { name: 'add item' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  const saving = screen.getByRole('button', { name: 'Saving…' });
+  expect(saving).toBeDisabled();
+  fireEvent.click(saving);
+  expect(handleSave).toHaveBeenCalledTimes(1);
+});
