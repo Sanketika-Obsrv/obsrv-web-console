@@ -7,7 +7,6 @@ jest.mock('./monacoSetup', () => {
 jest.mock('@monaco-editor/react', () => ({
   __esModule: true,
   default: () => null,
-  loader: { config: jest.fn() },
 }));
 jest.mock('react-split-pane', () => ({
   __esModule: true,
@@ -17,9 +16,7 @@ jest.mock('react-split-pane', () => ({
 // CRA's resetMocks clears calls before each test, so record the import-time call first.
 let setupCalls = 0;
 beforeAll(() => {
-  jest.isolateModules(() => {
-    jest.requireActual('./JSONataPlayground');
-  });
+  jest.requireActual('./JSONataPlayground');
   setupCalls = mockSetupLoaded.mock.calls.length;
 });
 
