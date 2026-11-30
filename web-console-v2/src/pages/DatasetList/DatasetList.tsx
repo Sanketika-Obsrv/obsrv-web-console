@@ -20,8 +20,9 @@ import AlertDialog from '../../components/AlertDialog/AlertDialog';
 import FilterdropDown from '../../components/FilterdropDown/FilterdropDown';
 import { Dataset, FilterCriteria } from '../../types/dataset';
 import { DatasetStatus, DatasetType } from 'types/datasets';
-import { useDatasetExport, usePublishDataset, useUpdateDataset, filterDatasets, combineDatasetWithHealth, datasetRead, datasetConfigStatus } from 'services/dataset';
+import { useDatasetExport, usePublishDataset, useUpdateDataset, filterDatasets, combineDatasetWithHealth, datasetRead, datasetConfigStatus, getDatasetSaveErrorMessage } from 'services/dataset';
 import styles from './DatasetList.module.css';
+import { applySavedTags } from './applySavedTags';
 import ImportDataset from './ImportDataset';
 import { FormattedMessage } from 'react-intl';
 import { ImportOutlined, PlusOutlined } from '@ant-design/icons';
@@ -367,11 +368,9 @@ const DatasetList: React.FC = () => {
         ],
       };
 
-      await updateDataset({ data: payload });
+      const response = await updateDataset({ data: payload });
   
-      const updatedDatasets = datasets.map((ds) =>
-        ds.dataset_id === dataset.dataset_id ? { ...ds, tags } : ds
-      );
+      const updatedDatasets = applySavedTags(datasets, dataset.dataset_id, tags, response);
       setDatasets(updatedDatasets);
   
       const allTags = Array.from(
@@ -388,7 +387,7 @@ const DatasetList: React.FC = () => {
       showAlertMessage(dataset.name, 'success', 'Edit Tags');
       handleCloseEditTagsPopover();
     } catch (error) {
-      showAlertMessage(dataset.name, 'error', 'Edit Tags');
+      showAlert(`${dataset.name} Edit Tags Failed: ${getDatasetSaveErrorMessage(error)}`, 'error');
       setLoading(false);
     }
   };

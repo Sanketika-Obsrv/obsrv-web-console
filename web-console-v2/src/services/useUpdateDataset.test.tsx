@@ -2,7 +2,7 @@ import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http } from './http';
-import { useUpdateDataset } from './dataset';
+import { getDatasetSaveErrorMessage, useUpdateDataset } from './dataset';
 
 const mockShowAlert = jest.fn();
 jest.mock('contexts/AlertContextProvider', () => ({ useAlert: () => ({ showAlert: mockShowAlert }) }));
@@ -37,8 +37,27 @@ describe('useUpdateDataset error alert', () => {
         expect(mockShowAlert).toHaveBeenCalledWith('Failed to save changes. Please try again.', 'error');
     });
 
-    it('stays quiet when the caller suppresses the alert', async () => {
-        await failSave({ response: { status: 500, data: {} } }, { suppressErrorAlert: true });
+    it('alerts by default but stays quiet when the caller suppresses it', async () => {
+        const error = { response: { status: 500, data: {} } };
+        await failSave(error);
+        expect(mockShowAlert).toHaveBeenCalledTimes(1);
+        mockShowAlert.mockReset();
+        await failSave(error, { suppressErrorAlert: true });
         expect(mockShowAlert).not.toHaveBeenCalled();
+    });
+
+    it('rejects mutateAsync without alerting when suppressed, so the caller can handle it', async () => {
+        (http.patch as jest.Mock).mockRejectedValueOnce({ response: { status: 409, data: {} } });
+        const { result } = renderHook(() => useUpdateDataset({ suppressErrorAlert: true }), { wrapper });
+        await expect(result.current.mutateAsync({ data: { dataset_id: 'd1', version_key: '1' } })).rejects.toBeTruthy();
+        expect(mockShowAlert).not.toHaveBeenCalled();
+    });
+});
+
+describe('getDatasetSaveErrorMessage', () => {
+    it('prefers error.message, then params.errmsg, then a generic message', () => {
+        expect(getDatasetSaveErrorMessage({ response: { status: 400, data: { error: { message: 'from error' }, params: { errmsg: 'from params' } } } })).toBe('from error');
+        expect(getDatasetSaveErrorMessage({ response: { status: 410, data: { params: { errmsg: 'from params' } } } })).toBe('from params');
+        expect(getDatasetSaveErrorMessage(undefined)).toBe('Failed to save changes. Please try again.');
     });
 });

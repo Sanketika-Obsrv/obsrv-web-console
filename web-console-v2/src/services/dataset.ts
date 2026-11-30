@@ -147,6 +147,13 @@ export const useGenerateJsonSchema = () =>
         }
     });
 
+export const getDatasetSaveErrorMessage = (error: any): string =>
+    _.get(error, ['response', 'status']) === 409
+        ? 'This dataset was updated elsewhere since you loaded this page. Please refresh and try again.'
+        : _.get(error, ['response', 'data', 'error', 'message'])
+            || _.get(error, ['response', 'data', 'params', 'errmsg'])
+            || 'Failed to save changes. Please try again.';
+
 export const useUpdateDataset = ({ suppressErrorAlert = false }: { suppressErrorAlert?: boolean } = {}) => {
     const { showAlert } = useAlert();
     return useMutation({
@@ -174,12 +181,7 @@ export const useUpdateDataset = ({ suppressErrorAlert = false }: { suppressError
         },
         onError: (error: any) => {
             if (suppressErrorAlert) return;
-            const message = _.get(error, ['response', 'status']) === 409
-                ? 'This dataset was updated elsewhere since you loaded this page. Please refresh and try again.'
-                : _.get(error, ['response', 'data', 'error', 'message'])
-                    || _.get(error, ['response', 'data', 'params', 'errmsg'])
-                    || 'Failed to save changes. Please try again.';
-            showAlert(message, 'error');
+            showAlert(getDatasetSaveErrorMessage(error), 'error');
         }
     });
 };
