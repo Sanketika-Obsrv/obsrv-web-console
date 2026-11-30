@@ -23,7 +23,8 @@ PII suggestions in the Processing step ran only on the dataset's own sample even
 
 - Preview request fails: PII detection falls back to the base event and the Data Privacy section shows a warning that only the dataset's own fields are covered.
 - Some masters unavailable: the rest of the event is used and the Data Privacy section names the uncovered `denorm_out_field`s in a warning. Their fields are not in the dropdowns, since there is no sample to read them from.
-- Preview is the `$schema` placeholder or empty (no sample data yet): falls back to the base event with no warning, the same as a dataset with no denorm.
+- The dataset's own sample is empty or the `$schema` placeholder: the backend returns an empty event and lists every `denorm_out_field` as unavailable. PII detection falls back to the base event and the Data Privacy section asks for sample data instead of blaming the masters.
+- At most one of these warnings shows at a time. The masters warning needs a real own sample and a successful, current preview, since react-query keeps the last data when a refetch fails.
 
 ## Consequences
 

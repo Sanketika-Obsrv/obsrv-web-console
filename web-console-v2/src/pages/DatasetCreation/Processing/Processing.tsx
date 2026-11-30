@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState } from 'react';
+import React, {useCallback, useEffect, useRef, useState } from 'react';
 import Action from 'components/ActionButtons/Actions';
 import { Alert, AlertTitle, Box, Button } from '@mui/material';
 import KeyboardBackspaceIcon from '@mui/icons-material/KeyboardBackspace';
@@ -20,8 +20,9 @@ import { TransformationMode } from 'types/datasets';
 import { useNavigate, useParams } from 'react-router-dom';
 import Loader from 'components/Loader';
 import { useDetectPiiFields } from 'services/system';
-import { flattenObject, setAdditionalProperties, unflattenObject } from 'services/json-schema';
+import { pickDenormFieldPaths, setAdditionalProperties, unflattenObject } from 'services/json-schema';
 import ProcessingHelpText from 'assets/help/processing';
+import { hasRealSample, selectDenormWarning, selectPiiDetectionEvent } from './piiDetection';
 export const extractTransformationOptions = (schema: any, path: string[] = []): string[] => {
     const options: string[] = [];
 
@@ -174,6 +175,9 @@ const Processing: React.FC = () => {
     });
     const denormPreviewEvent = _.get(denormPreview, 'event');
     const unavailableDenormFields: string[] = _.get(denormPreview, 'unavailable_denorm_fields') || [];
+    const ownSampleEvent = _.get(datasetData, 'sample_data.mergedEvent');
+    const hasOwnSample = hasRealSample(ownSampleEvent);
+    const denormWarning = selectDenormWarning(hasDenormFields, hasOwnSample, { success: denormPreviewSuccess, failed: denormPreviewFailed }, unavailableDenormFields);
 
     const [masterDatasets, setMasterDatasets] = useState<any>([]);
 
@@ -190,27 +194,28 @@ const Processing: React.FC = () => {
         }
     }, [datasetListResponse]);
 
-    useEffect(() => {
-        const mergedEvent = _.get(datasetData, 'sample_data.mergedEvent');
-        const baseFlattenedEvent = _.has(mergedEvent, '$schema') ? [] : flattenObject(mergedEvent);
+    const lastDetectedEvent = useRef<string | null>(null);
 
-        if (hasDenormFields && !denormPreviewFailed) {
-            if (!denormPreviewSuccess) return;
-            const isUsablePreview = !_.has(denormPreviewEvent, '$schema') && !_.isEmpty(denormPreviewEvent);
-            const eventToCheck = isUsablePreview ? denormPreviewEvent : baseFlattenedEvent;
-            if (!_.isEmpty(eventToCheck)) {
-                detectPiiFieldMutate({ event: eventToCheck, datasetId });
-            }
+    useEffect(() => {
+        const eventToCheck = selectPiiDetectionEvent(ownSampleEvent, hasDenormFields, {
+            success: denormPreviewSuccess,
+            failed: denormPreviewFailed,
+            event: denormPreviewEvent
+        });
+        if (eventToCheck === undefined) return;
+        // A save refetches the dataset and then the preview, usually to the same event; detect it once.
+        const eventKey = JSON.stringify(eventToCheck);
+        if (eventKey === lastDetectedEvent.current) return;
+        lastDetectedEvent.current = eventKey;
+        if (_.isEmpty(eventToCheck)) {
+            setPiiSuggestions([]);
             return;
         }
-
-        if (!_.isEmpty(baseFlattenedEvent)) {
-            detectPiiFieldMutate({ event: baseFlattenedEvent, datasetId });
-        }
-    }, [detectPiiFieldMutate, datasetId, fetchSuccess, datasetData, hasDenormFields, denormPreviewSuccess, denormPreviewFailed, denormPreviewEvent]);
+        detectPiiFieldMutate({ event: eventToCheck, datasetId });
+    }, [detectPiiFieldMutate, datasetId, ownSampleEvent, hasDenormFields, denormPreviewSuccess, denormPreviewFailed, denormPreviewEvent]);
 
     useEffect(() => {
-        if (!_.isEmpty(piiSuggestionResponse)) {
+        if (piiSuggestionResponse !== undefined) {
             const piiSuggestionResult = _.uniqBy(
                 _.map(piiSuggestionResponse, (ele: any) => ({
                     isModified: true,
@@ -247,7 +252,7 @@ const Processing: React.FC = () => {
         && !_.has(denormPreviewEvent, '$schema') && !_.isEmpty(denormPreviewEvent);
     const denormOutFields: string[] = _.compact(_.map(_.get(datasetData, 'denorm_config.denorm_fields'), 'denorm_out_field'));
     const denormFieldPaths = isUsableDenormPreview
-        ? _.filter(_.keys(denormPreviewEvent), (key) => _.some(denormOutFields, (outField) => _.startsWith(key, `${outField}.`)))
+        ? pickDenormFieldPaths(denormPreviewEvent, denormOutFields)
         : [];
     const transformationOptionsWithDenorm = _.union(transformationOptions, denormFieldPaths);
     const jsonDataWithDenorm = isUsableDenormPreview
@@ -374,13 +379,19 @@ const Processing: React.FC = () => {
                 'Identify fields containing sensitive information such as PII, passwords, keys, or company identifiers. This enables masking or encryption to ensure data privacy and protect both individual and business data.',
             component: (
                 <div onClick={() => handleDatasetNameClick('section3')}>
-                    {hasDenormFields && denormPreviewFailed && (
+                    {denormWarning === 'previewFailed' && (
                         <Alert severity="warning" sx={{ mb: 2 }}>
                             <AlertTitle>Couldn't load denormalized fields</AlertTitle>
                             PII suggestions and the field lists in this step only cover this dataset's own fields. Reload the page to try again.
                         </Alert>
                     )}
-                    {!_.isEmpty(unavailableDenormFields) && (
+                    {denormWarning === 'needsSample' && (
+                        <Alert severity="warning" sx={{ mb: 2 }}>
+                            <AlertTitle>PII suggestions need sample data</AlertTitle>
+                            This dataset has no sample events yet, so its fields and the denormalized fields can't be checked. Upload a sample file to get suggestions, or add sensitive fields manually.
+                        </Alert>
+                    )}
+                    {denormWarning === 'mastersUnavailable' && (
                         <Alert severity="warning" sx={{ mb: 2 }}>
                             <AlertTitle>PII suggestions don't cover every denormalized field</AlertTitle>
                             No suggestions for <strong>{unavailableDenormFields.join(', ')}</strong>: the master dataset has no sample data or isn't live yet. Review these fields manually.
