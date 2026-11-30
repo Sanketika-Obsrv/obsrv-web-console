@@ -1,4 +1,4 @@
-import { saveDatasetTags } from './saveDatasetTags';
+import { applySavedTags, saveDatasetTags } from './saveDatasetTags';
 import { Dataset } from '../../types/dataset';
 
 const draft = {
@@ -22,15 +22,11 @@ const other = {
 const datasets = [draft, live, other];
 
 describe('saveDatasetTags', () => {
-  it('sends the added and removed tags with the card version_key', async () => {
+  it('sends the added and removed tags with the card version_key and returns the new one', async () => {
     const save = jest.fn().mockResolvedValue({ version_key: '2' });
-    await saveDatasetTags(
-      save,
-      datasets,
-      draft,
-      ['old tag', 'new tag'],
-      ['old', 'old tag'],
-    );
+    await expect(
+      saveDatasetTags(save, draft, ['old tag', 'new tag'], ['old', 'old tag']),
+    ).resolves.toBe('2');
     expect(save).toHaveBeenCalledWith({
       data: {
         dataset_id: 'a',
@@ -43,36 +39,25 @@ describe('saveDatasetTags', () => {
     });
   });
 
-  it('updates tags and version_key on the saved card only, not the Live card with the same id', async () => {
-    const save = jest.fn().mockResolvedValue({ version_key: '2' });
-    const result = await saveDatasetTags(
-      save,
-      datasets,
-      draft,
-      ['new'],
-      ['old'],
-    );
+  it('rejects when the save fails', async () => {
+    const save = jest.fn().mockRejectedValue({ response: { status: 409 } });
+    await expect(
+      saveDatasetTags(save, draft, ['new'], ['old']),
+    ).rejects.toEqual({ response: { status: 409 } });
+  });
+});
+
+describe('applySavedTags', () => {
+  it('updates tags and version_key on the saved card only, not the Live card with the same id', () => {
+    const result = applySavedTags(datasets, draft, ['new'], '2');
     expect(result[0]).toEqual({ ...draft, tags: ['new'], version_key: '2' });
     expect(result[1]).toBe(live);
     expect(result[2]).toBe(other);
   });
 
-  it('keeps the old version_key when the response has none', async () => {
-    const save = jest.fn().mockResolvedValue(undefined);
-    const result = await saveDatasetTags(
-      save,
-      datasets,
-      draft,
-      ['new'],
-      ['old'],
-    );
-    expect(result[0].version_key).toBe('1');
-  });
-
-  it('rejects without returning an updated list when the save fails', async () => {
-    const save = jest.fn().mockRejectedValue({ response: { status: 409 } });
-    await expect(
-      saveDatasetTags(save, datasets, draft, ['new'], ['old']),
-    ).rejects.toEqual({ response: { status: 409 } });
+  it('keeps the old version_key when the response has none', () => {
+    expect(
+      applySavedTags(datasets, draft, ['new'], undefined)[0].version_key,
+    ).toBe('1');
   });
 });

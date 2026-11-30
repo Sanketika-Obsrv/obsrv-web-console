@@ -78,7 +78,6 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
 
   const saveTags = () => {
     handleSave(dataset, tagsData, initialTags);
-    handleClose();
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement> | any) => {

@@ -27,7 +27,7 @@ import IconButtonWithTips from 'components/ToolTip/IconButtonWithTips';
 import { useAlert } from 'contexts/AlertContextProvider';
 import ReUploadFiles from 'pages/DatasetCreation/ReUploadFiles';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useFetchDatasetsById, useUpdateDataset } from 'services/dataset';
+import { getDatasetSaveErrorMessage, useFetchDatasetsById, useUpdateDataset } from 'services/dataset';
 import { dataMappings } from 'utils/dataMappings';
 import Actions from '../../../../components/ActionButtons/Actions';
 import AlertDialog from '../../../../components/AlertDialog/AlertDialog';
@@ -641,7 +641,7 @@ const SchemaDetails = (props: { showTableOnly?: boolean }) => {
                         <Retry
                             buttonLabel="Retry"
                             onButtonClick={() => navigate(0)}
-                            description="Something went wrong."
+                            description={updateDataset.isError ? getDatasetSaveErrorMessage(updateDataset.error) : 'Something went wrong.'}
                         />
                     ) : (
                         <Box

@@ -22,7 +22,7 @@ import { Dataset, FilterCriteria } from '../../types/dataset';
 import { DatasetStatus, DatasetType } from 'types/datasets';
 import { useDatasetExport, usePublishDataset, useUpdateDataset, filterDatasets, combineDatasetWithHealth, datasetRead, datasetConfigStatus, getDatasetSaveErrorMessage } from 'services/dataset';
 import styles from './DatasetList.module.css';
-import { saveDatasetTags } from './saveDatasetTags';
+import { applySavedTags, saveDatasetTags } from './saveDatasetTags';
 import ImportDataset from './ImportDataset';
 import { FormattedMessage } from 'react-intl';
 import { ImportOutlined, PlusOutlined } from '@ant-design/icons';
@@ -348,8 +348,10 @@ const DatasetList: React.FC = () => {
   ) => {
     try {
       setLoading(true);
-      const updatedDatasets = await saveDatasetTags(updateDataset, datasets, dataset, tags, initialTags);
-      setDatasets(updatedDatasets);
+      const versionKey = await saveDatasetTags(updateDataset, dataset, tags, initialTags);
+      // Functional update, so a list change made while the save was in flight isn't overwritten.
+      setDatasets((prev) => applySavedTags(prev, dataset, tags, versionKey));
+      const updatedDatasets = applySavedTags(datasets, dataset, tags, versionKey);
   
       const allTags = Array.from(
         new Set(updatedDatasets.flatMap((dataset) => dataset.tags || []))
