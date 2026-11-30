@@ -52,7 +52,7 @@ export const usePiiSuggestions = ({
     );
     if (eventToCheck === undefined) return;
     // A save refetches the dataset and then the preview, usually to the same event; detect it once.
-    const eventKey = JSON.stringify(eventToCheck);
+    const eventKey = JSON.stringify([datasetId, eventToCheck]);
     if (eventKey === lastDetectedEvent.current) return;
     lastDetectedEvent.current = eventKey;
     if (_.isEmpty(eventToCheck)) {

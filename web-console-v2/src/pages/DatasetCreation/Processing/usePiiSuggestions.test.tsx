@@ -56,6 +56,16 @@ describe('usePiiSuggestions', () => {
     expect(mockMutate.mock.calls[1][0].event).toEqual(otherSample);
   });
 
+  it('detects the same event again for a different dataset', () => {
+    const { rerender } = setup();
+    rerender({ ...baseProps, datasetId: 'ds2' });
+    expect(mockMutate).toHaveBeenCalledTimes(2);
+    expect(mockMutate.mock.calls[1][0]).toEqual({
+      event: sample,
+      datasetId: 'ds2',
+    });
+  });
+
   it('does not re-detect the same event when versionKey changes', () => {
     const { rerender } = setup();
     rerender({ ...baseProps, versionKey: 'v2' });

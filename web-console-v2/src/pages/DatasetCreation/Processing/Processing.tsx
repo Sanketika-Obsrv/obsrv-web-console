@@ -346,20 +346,20 @@ const Processing: React.FC = () => {
                 <div onClick={() => handleDatasetNameClick('section3')}>
                     {denormWarning === 'previewFailed' && (
                         <Alert severity="warning" sx={{ mb: 2 }}>
-                            <AlertTitle>Couldn't load denormalized fields</AlertTitle>
-                            PII suggestions and the field lists in this step only cover this dataset's own fields. Reload the page to try again.
+                            <AlertTitle>Couldn&apos;t load denormalized fields</AlertTitle>
+                            PII suggestions and the field lists in this step only cover this dataset&apos;s own fields. Reload the page to try again.
                         </Alert>
                     )}
                     {denormWarning === 'needsSample' && (
                         <Alert severity="warning" sx={{ mb: 2 }}>
                             <AlertTitle>PII suggestions need sample data</AlertTitle>
-                            This dataset has no sample events yet, so its fields and the denormalized fields can't be checked. Upload a sample file to get suggestions, or add sensitive fields manually.
+                            This dataset has no sample events yet, so its fields and the denormalized fields can&apos;t be checked. Upload a sample file to get suggestions, or add sensitive fields manually.
                         </Alert>
                     )}
                     {denormWarning === 'mastersUnavailable' && (
                         <Alert severity="warning" sx={{ mb: 2 }}>
-                            <AlertTitle>PII suggestions don't cover every denormalized field</AlertTitle>
-                            No suggestions for <strong>{unavailableDenormFields.join(', ')}</strong>: the master dataset has no sample data or isn't live yet. Review these fields manually.
+                            <AlertTitle>PII suggestions don&apos;t cover every denormalized field</AlertTitle>
+                            No suggestions for <strong>{unavailableDenormFields.join(', ')}</strong>: the master dataset has no sample data or isn&apos;t live yet. Review these fields manually.
                         </Alert>
                     )}
                     <ProcessingSection
