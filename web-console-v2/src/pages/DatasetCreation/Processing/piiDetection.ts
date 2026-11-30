@@ -34,8 +34,8 @@ export const selectDenormWarning = (
   unavailableFields: string[],
 ): DenormWarning => {
   if (!hasDenormFields) return null;
-  if (preview.failed) return 'previewFailed';
   if (!hasOwnSample) return 'needsSample';
+  if (preview.failed) return 'previewFailed';
   if (preview.success && !_.isEmpty(unavailableFields))
     return 'mastersUnavailable';
   return null;

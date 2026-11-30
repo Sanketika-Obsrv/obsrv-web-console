@@ -55,7 +55,7 @@ describe('selectDenormWarning', () => {
     expect(selectDenormWarning(false, false, failed, ['a'])).toBeNull();
   });
 
-  it('reports a failed preview first, even with stale unavailable fields', () => {
+  it('reports a failed preview over stale unavailable fields', () => {
     expect(selectDenormWarning(true, true, failed, ['school'])).toBe(
       'previewFailed',
     );
@@ -65,6 +65,12 @@ describe('selectDenormWarning', () => {
     expect(
       selectDenormWarning(true, false, loaded({}), ['school', 'student']),
     ).toBe('needsSample');
+  });
+
+  it('asks for sample data rather than a reload when the preview also failed', () => {
+    expect(selectDenormWarning(true, false, failed, ['school'])).toBe(
+      'needsSample',
+    );
   });
 
   it('names unavailable masters only for a loaded preview with a real own sample', () => {

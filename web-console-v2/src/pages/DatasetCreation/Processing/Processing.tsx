@@ -211,7 +211,11 @@ const Processing: React.FC = () => {
             setPiiSuggestions([]);
             return;
         }
-        detectPiiFieldMutate({ event: eventToCheck, datasetId });
+        detectPiiFieldMutate({ event: eventToCheck, datasetId }, {
+            onError: () => {
+                lastDetectedEvent.current = null;
+            }
+        });
     }, [detectPiiFieldMutate, datasetId, ownSampleEvent, hasDenormFields, denormPreviewSuccess, denormPreviewFailed, denormPreviewEvent]);
 
     useEffect(() => {
@@ -248,8 +252,7 @@ const Processing: React.FC = () => {
 
     const jsonData = _.get(datasetData, ['sample_data']) || {};
 
-    const isUsableDenormPreview = hasDenormFields && denormPreviewSuccess
-        && !_.has(denormPreviewEvent, '$schema') && !_.isEmpty(denormPreviewEvent);
+    const isUsableDenormPreview = hasDenormFields && denormPreviewSuccess && hasRealSample(denormPreviewEvent);
     const denormOutFields: string[] = _.compact(_.map(_.get(datasetData, 'denorm_config.denorm_fields'), 'denorm_out_field'));
     const denormFieldPaths = isUsableDenormPreview
         ? pickDenormFieldPaths(denormPreviewEvent, denormOutFields)
