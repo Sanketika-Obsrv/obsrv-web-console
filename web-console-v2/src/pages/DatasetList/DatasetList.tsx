@@ -22,7 +22,7 @@ import { Dataset, FilterCriteria } from '../../types/dataset';
 import { DatasetStatus, DatasetType } from 'types/datasets';
 import { useDatasetExport, usePublishDataset, useUpdateDataset, filterDatasets, combineDatasetWithHealth, datasetRead, datasetConfigStatus, getDatasetSaveErrorMessage } from 'services/dataset';
 import styles from './DatasetList.module.css';
-import { applySavedTags } from './applySavedTags';
+import { saveDatasetTags } from './saveDatasetTags';
 import ImportDataset from './ImportDataset';
 import { FormattedMessage } from 'react-intl';
 import { ImportOutlined, PlusOutlined } from '@ant-design/icons';
@@ -348,29 +348,7 @@ const DatasetList: React.FC = () => {
   ) => {
     try {
       setLoading(true);
-      const { dataset_id, version_key } = dataset;
-
-      const tagsToAdd = tags.filter(tag => !initialTags.includes(tag));
-      const tagsToRemove = initialTags.filter(tag => !tags.includes(tag));
-
-      const payload = {
-        dataset_id,
-        version_key,
-        tags: [
-          ...tagsToAdd.map((tag) => ({
-            value: _.startCase(tag),
-            action: 'upsert',
-          })),
-          ...tagsToRemove.map((tag) => ({
-            value: _.startCase(tag),
-            action: 'remove',
-          })),
-        ],
-      };
-
-      const response = await updateDataset({ data: payload });
-  
-      const updatedDatasets = applySavedTags(datasets, dataset.dataset_id, tags, response);
+      const updatedDatasets = await saveDatasetTags(updateDataset, datasets, dataset, tags, initialTags);
       setDatasets(updatedDatasets);
   
       const allTags = Array.from(
