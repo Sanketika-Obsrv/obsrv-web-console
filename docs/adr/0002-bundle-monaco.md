@@ -35,7 +35,7 @@ helmet's default CSP includes `upgrade-insecure-requests`. The console is served
 ### Decision
 
 - `src/app.ts` sets `upgradeInsecureRequests: null`. That is the only change from helmet's default directives: `script-src 'self'` and the rest are unchanged.
-- `helmet()` is applied once, in `src/app.ts`. `src/index.ts` used the same express app and applied a second copy whose directives spread helmet's defaults; as the later middleware its header replaced the one from `src/app.ts`, putting `upgrade-insecure-requests` back, so it is removed.
+- `helmet()` is applied once, in `src/app.ts`. `src/index.ts` used the same express app and applied a second `helmet()` with the default CSP; as the later middleware its header replaced the one from `src/app.ts`, putting `upgrade-insecure-requests` back, so it is removed.
 
 ### Consequences
 
