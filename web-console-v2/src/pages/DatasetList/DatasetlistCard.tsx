@@ -24,6 +24,7 @@ export interface DatasetlistCardProps {
         event: React.MouseEvent<HTMLElement>,
         datasetId: string,
         actionType: string,
+        datasetStatus: string,
     ) => void;
 }
 
@@ -81,6 +82,7 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
                 { currentTarget: menuAnchor } as MouseEvent<HTMLElement>,
                 selectedDataset,
                 actionType,
+                dataset.status,
             );
             handleMenuClose();
         }

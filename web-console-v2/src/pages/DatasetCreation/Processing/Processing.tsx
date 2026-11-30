@@ -1,6 +1,6 @@
-import React, {useCallback, useEffect, useState } from 'react';
+import React, {useCallback, useEffect, useMemo, useState } from 'react';
 import Action from 'components/ActionButtons/Actions';
-import { Box, Button } from '@mui/material';
+import { Alert, AlertTitle, Box, Button } from '@mui/material';
 import KeyboardBackspaceIcon from '@mui/icons-material/KeyboardBackspace';
 import HelpSection from 'components/HelpSection/HelpSection';
 import styles from 'pages/DatasetCreation/ConnectorConfiguration/ConnectorConfiguration.module.css';
@@ -15,13 +15,14 @@ import AddNewField from './ProcessingSection/Derived/AddNewField';
 import DataDenorm from './ProcessingSection/Denormalization/DataDenormalization';
 import DedupeEvent from './ProcessingSection/DedupeEvent/DedupeEvent';
 import DataValidation from './ProcessingSection/DataValidation/DataValidation';
-import { useFetchDatasetsById, useDatasetList, useUpdateDataset } from 'services/dataset';
+import { useFetchDatasetsById, useDatasetList, useUpdateDataset, useFetchDenormPreviewEvent } from 'services/dataset';
 import { TransformationMode } from 'types/datasets';
 import { useNavigate, useParams } from 'react-router-dom';
 import Loader from 'components/Loader';
-import { useDetectPiiFields } from 'services/system';
-import { flattenObject, setAdditionalProperties } from 'services/json-schema';
+import { pickDenormFieldPaths, setAdditionalProperties, unflattenObject } from 'services/json-schema';
 import ProcessingHelpText from 'assets/help/processing';
+import { hasRealSample, selectDenormWarning } from './piiDetection';
+import { usePiiSuggestions } from './usePiiSuggestions';
 export const extractTransformationOptions = (schema: any, path: string[] = []): string[] => {
     const options: string[] = [];
 
@@ -163,13 +164,30 @@ const Processing: React.FC = () => {
         status: ['Live']
     });
 
-    const { mutate: detectPiiFieldMutate, data: piiSuggestionResponse } = useDetectPiiFields();
+    const hasDenormFields = !_.isEmpty(_.get(datasetData, 'denorm_config.denorm_fields'));
+
+    const { data: denormPreview, isSuccess: denormPreviewSuccess, isError: denormPreviewFailed } = useFetchDenormPreviewEvent({
+        datasetId,
+        mode: 'edit',
+        enabled: hasDenormFields
+    });
+    const denormPreviewEvent = _.get(denormPreview, 'event');
+    const unavailableDenormFields: string[] = _.get(denormPreview, 'unavailable_denorm_fields') || [];
+    const ownSampleEvent = _.get(datasetData, 'sample_data.mergedEvent');
+    const hasOwnSample = hasRealSample(ownSampleEvent);
+    const denormWarning = selectDenormWarning(hasDenormFields, hasOwnSample, { success: denormPreviewSuccess, failed: denormPreviewFailed }, unavailableDenormFields);
 
     const [masterDatasets, setMasterDatasets] = useState<any>([]);
 
     const [highlightedSection, setHighlightedSection] = useState<string | null>(null);
 
-    const [piiSuggestions, setPiiSuggestions] = useState<any>([]);
+    const [piiSuggestions, setPiiSuggestions] = usePiiSuggestions({
+        datasetId,
+        ownSampleEvent,
+        hasDenormFields,
+        preview: { success: denormPreviewSuccess, failed: denormPreviewFailed, event: denormPreviewEvent },
+        versionKey: _.get(datasetData, 'version_key')
+    });
     const datasetListResponse = datasetList.isSuccess && datasetList.data;
 
     useEffect(() => {
@@ -180,39 +198,14 @@ const Processing: React.FC = () => {
         }
     }, [datasetListResponse]);
 
-    useEffect(() => {
-        const mergedEvent = _.get(datasetData, 'sample_data.mergedEvent');
-        const flattenedEvent = _.has(mergedEvent, '$schema') ? [] : flattenObject(mergedEvent);
+    const dataSchema = datasetData?.data_schema;
+    const transformationOptions = useMemo(() => extractTransformationOptions(dataSchema || {}), [dataSchema]);
 
-        if (!_.isEmpty(flattenedEvent)) {
-            detectPiiFieldMutate({ event: flattenedEvent, datasetId });
-        }
-    }, [detectPiiFieldMutate, datasetId, fetchSuccess, datasetData]);
-
-    useEffect(() => {
-        if (!_.isEmpty(piiSuggestionResponse)) {
-            const piiSuggestionResult = _.uniqBy(
-                _.map(piiSuggestionResponse, (ele: any) => ({
-                    isModified: true,
-                    column: _.get(ele, 'field'),
-                    transformationType: 'mask',
-                    transformationMode: 'Strict',
-                    dataType: 'string',
-                    isSuggestedField: true
-                })),
-                'column'
-            );
-
-            setPiiSuggestions(piiSuggestionResult);
-        }
-    }, [piiSuggestionResponse]);
-
-    const transformationOptions = extractTransformationOptions(datasetData?.data_schema || {});
-
-    const transformationOptionsWithType = extractTransformationOptionsWithType(datasetData?.data_schema || {}); 
+    const transformationOptionsWithType = useMemo(() => extractTransformationOptionsWithType(dataSchema || {}), [dataSchema]);
 
     const excludedKeywords = ['date', 'timestamp', 'date-time', 'epoch'];
 
+    // Dedup runs before denorm in the pipeline, so joined fields stay out of the Dedup Key options.
     const dedupeOptions = _.compact(transformationOptionsWithType.map((option: any) =>{
         if (!excludedKeywords.includes(option.data_type)) {
             return option.field
@@ -220,7 +213,20 @@ const Processing: React.FC = () => {
     }  
     ));
 
-    const jsonData = _.get(datasetData, ['sample_data']) || {};
+    const sampleData = datasetData?.sample_data;
+    const jsonData = useMemo(() => sampleData || {}, [sampleData]);
+
+    const isUsableDenormPreview = hasDenormFields && denormPreviewSuccess && hasRealSample(denormPreviewEvent);
+    const denormFields = _.get(datasetData, 'denorm_config.denorm_fields');
+    const transformationOptionsWithDenorm = useMemo(() => {
+        if (!isUsableDenormPreview) return transformationOptions;
+        const denormOutFields: string[] = _.compact(_.map(denormFields, 'denorm_out_field'));
+        return _.union(transformationOptions, pickDenormFieldPaths(denormPreviewEvent, denormOutFields));
+    }, [isUsableDenormPreview, transformationOptions, denormFields, denormPreviewEvent]);
+    const jsonDataWithDenorm = useMemo(
+        () => (isUsableDenormPreview ? { mergedEvent: unflattenObject(denormPreviewEvent) } : jsonData),
+        [isUsableDenormPreview, denormPreviewEvent, jsonData]
+    );
     const [canProceed, setCanProceed] = useState(true);
     const processingData = mapDatasetToProcessingData(datasetData);
 
@@ -342,6 +348,24 @@ const Processing: React.FC = () => {
                 'Identify fields containing sensitive information such as PII, passwords, keys, or company identifiers. This enables masking or encryption to ensure data privacy and protect both individual and business data.',
             component: (
                 <div onClick={() => handleDatasetNameClick('section3')}>
+                    {denormWarning === 'previewFailed' && (
+                        <Alert severity="warning" sx={{ mb: 2 }}>
+                            <AlertTitle>Couldn&apos;t load denormalized fields</AlertTitle>
+                            PII suggestions and the field lists in this step only cover this dataset&apos;s own fields. Reload the page to try again.
+                        </Alert>
+                    )}
+                    {denormWarning === 'needsSample' && (
+                        <Alert severity="warning" sx={{ mb: 2 }}>
+                            <AlertTitle>PII suggestions need sample data</AlertTitle>
+                            This dataset has no sample events yet, so its fields and the denormalized fields can&apos;t be checked. Upload a sample file to get suggestions, or add sensitive fields manually.
+                        </Alert>
+                    )}
+                    {denormWarning === 'mastersUnavailable' && (
+                        <Alert severity="warning" sx={{ mb: 2 }}>
+                            <AlertTitle>PII suggestions don&apos;t cover every denormalized field</AlertTitle>
+                            No suggestions for <strong>{unavailableDenormFields.join(', ')}</strong>: the master dataset has no sample data or isn&apos;t live yet. Review these fields manually.
+                        </Alert>
+                    )}
                     <ProcessingSection
                         onClick={() => handleDatasetNameClick('section3')}
                         id="pii"
@@ -349,7 +373,7 @@ const Processing: React.FC = () => {
                         transformation_mode={transformation_mode}
                         label={'Add Sensitive Field'}
                         dialog={<AddPIIDialog />}
-                        transformationOptions={transformationOptions}
+                        transformationOptions={transformationOptionsWithDenorm}
                         addedSuggestions={piiSuggestions}
                         setPiiSuggestions={setPiiSuggestions}
                         data={_.map(_.get(processingData, 'pii'), (obj1) => {
@@ -384,8 +408,8 @@ const Processing: React.FC = () => {
                         transformation_mode={transformation_mode}
                         label={'Add Transformation'}
                         dialog={<AddTransformationExpression />}
-                        jsonData={jsonData}
-                        transformationOptions={filterTransformationOptions(transformationOptions, columnsToExcludeInTransformation)}
+                        jsonData={jsonDataWithDenorm}
+                        transformationOptions={filterTransformationOptions(transformationOptionsWithDenorm, columnsToExcludeInTransformation)}
                         addedSuggestions={[]}
                         data={_.get(processingData, 'transform')}
                         handleAddOrEdit={(data: any) => handleAddOrEdit(data, 'transformations')}
@@ -409,9 +433,9 @@ const Processing: React.FC = () => {
                         actions={[{ label: 'JSONata', component: '', value: 'custom' }]}
                         transformation_mode={transformation_mode}
                         label={'Add Derived Field'}
-                        dialog={<AddNewField filteredTransformation={transformationOptions} />}
-                        jsonData={jsonData}
-                        transformationOptions={transformationOptions}
+                        dialog={<AddNewField filteredTransformation={transformationOptionsWithDenorm} />}
+                        jsonData={jsonDataWithDenorm}
+                        transformationOptions={transformationOptionsWithDenorm}
                         addedSuggestions={[]}
                         data={_.get(processingData, 'derived')}
                         handleAddOrEdit={(data: any) => handleAddOrEdit(data, 'transformations')}

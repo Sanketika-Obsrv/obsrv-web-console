@@ -14,9 +14,11 @@ import chartMeta from 'data/chartsComponents';
 import { druidQueries } from 'services/druid';
 import dayjs from 'dayjs';
 import useLocalStorage from 'hooks/useLocalStorage';
+import { useAlert } from 'contexts/AlertContextProvider';
 
 const ENDPOINTS = {
     DATASETS_READ: '/config/v2/datasets/read',
+    DENORM_PREVIEW: '/config/v2/datasets/denorm-preview',
     CREATE_DATASET: '/config/v2/datasets/create',
     UPLOAD_FILES: '/config/v2/files/generate-url',
     GENERATE_JSON_SCHEMA: '/config/v2/datasets/dataschema',
@@ -44,13 +46,33 @@ export const useFetchDatasetsById = ({
         queryParams: string;
     }) => {
     return useQuery({
-        queryKey: ['fetchDatasetsById', 'datasetId', 'status', queryParams],
+        // datasetId last so existing prefix invalidations still match; see docs/adr.
+        queryKey: ['fetchDatasetsById', 'datasetId', 'status', queryParams, datasetId],
         queryFn: () => http.get(`${ENDPOINTS.DATASETS_READ}/${datasetId}?${queryParams}`).then((response: AxiosResponse) => {
             setDatasetId(_.get(response, ['data', 'result', 'dataset_id']))
             setVersionKey(_.get(response, ['data', 'result', 'version_key']));
             return _.get(response, ['data', 'result'])
         }),
-        enabled: !!datasetId
+        // '<new>' is a placeholder with no backend record.
+        enabled: !!datasetId && datasetId !== '<new>'
+    } as UseQueryOptions<any, Error>);
+};
+
+export const useFetchDenormPreviewEvent = ({
+        datasetId,
+        mode,
+        enabled
+    }: {
+        datasetId: string;
+        mode: string;
+        enabled: boolean;
+    }) => {
+    return useQuery({
+        queryKey: ['fetchDenormPreviewEvent', datasetId, mode],
+        queryFn: () => http.get(`${ENDPOINTS.DENORM_PREVIEW}/${datasetId}?mode=${mode}`).then((response: AxiosResponse) => {
+            return _.get(response, ['data', 'result'])
+        }),
+        enabled: enabled && !!datasetId
     } as UseQueryOptions<any, Error>);
 };
 
@@ -144,8 +166,16 @@ export const useGenerateJsonSchema = () =>
         }
     });
 
-export const useUpdateDataset = () =>
-    useMutation({
+export const getDatasetSaveErrorMessage = (error: unknown): string =>
+    _.get(error, ['response', 'status']) === 409
+        ? 'This dataset was updated elsewhere since you loaded this page. Please refresh and try again.'
+        : _.get(error, ['response', 'data', 'error', 'message'])
+            || _.get(error, ['response', 'data', 'params', 'errmsg'])
+            || 'Failed to save changes. Please try again.';
+
+export const useUpdateDataset = ({ suppressErrorAlert = false }: { suppressErrorAlert?: boolean } = {}) => {
+    const { showAlert } = useAlert();
+    return useMutation({
         mutationFn: ({ data }: any) => {
             if(data?.data_schema) {
                 data['data_schema'] = omitSuggestions(data?.data_schema)
@@ -166,9 +196,19 @@ export const useUpdateDataset = () =>
                 queryKey: ['fetchDatasetsById', 'datasetId', 'status'],
                 exact: false
             });
+            // Any save can change denorm_config, and the preview's query key doesn't include it.
+            queryClient.invalidateQueries({
+                queryKey: ['fetchDenormPreviewEvent'],
+                exact: false
+            });
             setVersionKey(_.get(response, ['version_key']));
+        },
+        onError: (error: unknown) => {
+            if (suppressErrorAlert) return;
+            showAlert(getDatasetSaveErrorMessage(error), 'error');
         }
     });
+};
 
 export const useDatasetList = ({ status }: { status: string[] }) => {
     const request = generateRequestBody({
@@ -223,7 +263,8 @@ export const useConnectorsList = () =>
 
 export const useReadConnectors = ({ connectorId }: { connectorId: string | null }) => {
     return useQuery({
-        queryKey: ['connectorId'],
+        // Keyed per connector; see docs/adr.
+        queryKey: ['connectorId', connectorId],
         queryFn: () =>
             http.get(`${ENDPOINTS.READ_CONNECTORS}/${connectorId}`).then(transformResponse),
         enabled: !!connectorId

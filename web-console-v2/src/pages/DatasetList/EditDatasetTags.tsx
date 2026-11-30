@@ -11,6 +11,7 @@ import {
   Chip,
   Tooltip,
   InputAdornment,
+  CircularProgress,
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { Dataset } from '../../types/dataset';
@@ -23,7 +24,7 @@ interface EditDatasetTagsProps {
   anchorEl: HTMLElement | null;
   handleClose: () => void;
   dataset: Dataset;
-  handleSave: (dataset: Dataset, tags: string[], initialTags: string[]) => void;
+  handleSave: (dataset: Dataset, tags: string[], initialTags: string[]) => Promise<void>;
 }
 
 const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
@@ -76,9 +77,16 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
     }
   }
 
-  const saveTags = () => {
-    handleSave(dataset, tagsData, initialTags);
-    handleClose();
+  const [saving, setSaving] = useState(false);
+
+  // The caller closes the popover on success; on failure it stays open with the edits.
+  const saveTags = async () => {
+    setSaving(true);
+    try {
+      await handleSave(dataset, tagsData, initialTags);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement> | any) => {
@@ -118,6 +126,7 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
             fullWidth
             label="Edit tags..."
             inputProps={{ maxLength: 20 }}
+            disabled={saving}
             onChange={handleChange}
             onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
               if (e.key === 'Enter') addTag(e);
@@ -128,6 +137,7 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
                   <Button
                     aria-label="add item"
                     onClick={addTag}
+                    disabled={saving}
                     sx={{ mr: 1, fontSize: '1.25rem' }}
                     startIcon={<AddIcon sx={{ fontSize: '1.25rem' }} />}
                   >
@@ -158,7 +168,7 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
                         {tag}
                       </Typography>
                     }
-                    onDelete={() => deleteTag(tag)}
+                    onDelete={saving ? undefined : () => deleteTag(tag)}
                   />
                 </Tooltip>
               ))}
@@ -172,11 +182,21 @@ const EditDatasetTags: React.FC<EditDatasetTagsProps> = ({
           justifyContent="space-between"
           alignItems="center"
         >
-          <Button variant="outlined" onClick={handleClose} size='small'>
+          <Button variant="outlined" onClick={handleClose} size="small">
             Discard
           </Button>
-          <Button variant="contained" onClick={saveTags} disabled={disable} size='small'>
-            Save
+          <Button
+            variant="contained"
+            onClick={saveTags}
+            disabled={disable || saving}
+            size="small"
+            startIcon={
+              saving ? (
+                <CircularProgress size={14} color="inherit" />
+              ) : undefined
+            }
+          >
+            {saving ? 'Saving…' : 'Save'}
           </Button>
         </Box>
       </Card>

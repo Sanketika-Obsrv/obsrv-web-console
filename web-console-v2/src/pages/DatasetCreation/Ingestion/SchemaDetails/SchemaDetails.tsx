@@ -27,7 +27,7 @@ import IconButtonWithTips from 'components/ToolTip/IconButtonWithTips';
 import { useAlert } from 'contexts/AlertContextProvider';
 import ReUploadFiles from 'pages/DatasetCreation/ReUploadFiles';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useFetchDatasetsById, useUpdateDataset } from 'services/dataset';
+import { getDatasetSaveErrorMessage, useFetchDatasetsById, useUpdateDataset } from 'services/dataset';
 import { dataMappings } from 'utils/dataMappings';
 import Actions from '../../../../components/ActionButtons/Actions';
 import AlertDialog from '../../../../components/AlertDialog/AlertDialog';
@@ -127,11 +127,12 @@ const SchemaDetails = (props: { showTableOnly?: boolean }) => {
     const [allConflictsResolved, setAllConflictsResolved] = useState(false);
     const [uploadLoading, setUploadLoading] = useState(false);
     const [isErrorUpload, setIsErrorUpload] = useState(false);
+    const [uploadError, setUploadError] = useState<string>();
 
     const [skipPageReset, setSkipPageReset] = useState(false);
     const [atleastOneFieldPresent, setAtleastOneFieldPresent] = useState(true);
     const [jsonSchema, setJsonSchema] = useState({});
-    const updateDataset = useUpdateDataset();
+    const updateDataset = useUpdateDataset({ suppressErrorAlert: true });
     
 
     const fetchDatasetById = useFetchDatasetsById({
@@ -641,7 +642,7 @@ const SchemaDetails = (props: { showTableOnly?: boolean }) => {
                         <Retry
                             buttonLabel="Retry"
                             onButtonClick={() => navigate(0)}
-                            description="Something went wrong."
+                            description={updateDataset.isError ? getDatasetSaveErrorMessage(updateDataset.error) : uploadError || 'Something went wrong.'}
                         />
                     ) : (
                         <Box
@@ -724,6 +725,7 @@ const SchemaDetails = (props: { showTableOnly?: boolean }) => {
                                                     resetColumns={resetColumns}
                                                     setUploadLoading={setUploadLoading}
                                                     setIsErrorUpload={setIsErrorUpload}
+                                                    setUploadError={setUploadError}
                                                     datasetConfig={
                                                         fetchDatasetById && fetchDatasetById.data?.dataset_config
                                                     }

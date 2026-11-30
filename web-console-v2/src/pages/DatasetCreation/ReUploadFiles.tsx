@@ -8,7 +8,8 @@ import {
     useUploadUrls,
     useUploadToUrl,
     useGenerateJsonSchema,
-    useUpdateDataset
+    useUpdateDataset,
+    getDatasetSaveErrorMessage
 } from '../../services/dataset';
 import { readJsonFileContents } from '../../services/utils';
 import AlertDialog from '../../components/AlertDialog/AlertDialog';
@@ -37,7 +38,7 @@ const ReUploadFiles = (props: any) => {
     const { showAlert } = useAlert();
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { resetColumns, setUploadLoading, setIsErrorUpload, datasetConfig } = props;
+    const { resetColumns, setUploadLoading, setIsErrorUpload, setUploadError, datasetConfig } = props;
 
     const maxFileSizeConfig = 5242880;
 
@@ -52,7 +53,7 @@ const ReUploadFiles = (props: any) => {
 
     const { mutate: uploadToUrlMutate } = useUploadToUrl();
     const generateJsonSchemaMutate = useGenerateJsonSchema();
-    const updateDatasetMutate = useUpdateDataset();
+    const updateDatasetMutate = useUpdateDataset({ suppressErrorAlert: true });
 
     const flattenContents = (content: Record<string, any> | any) => {
         const flattenedData = _.filter(_.flattenDeep(content), (field: any) => !_.isEmpty(field));
@@ -113,7 +114,8 @@ const ReUploadFiles = (props: any) => {
                     data
                 },
                 {
-                    onError: () => {
+                    onError: (error: unknown) => {
+                        setUploadError?.(getDatasetSaveErrorMessage(error));
                         setIsErrorUpload(true);
                     }
                 }
