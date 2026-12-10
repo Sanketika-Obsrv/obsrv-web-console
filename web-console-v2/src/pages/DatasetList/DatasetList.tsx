@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import _ from 'lodash';
 import NearMeOutlinedIcon from '@mui/icons-material/NearMeOutlined';
@@ -11,8 +11,8 @@ import NoteAltOutlinedIcon from '@mui/icons-material/NoteAltOutlined';
 import SpeedOutlinedIcon from '@mui/icons-material/SpeedOutlined';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
-import { Box, Button, Grid, Typography } from '@mui/material';
-import DatasetListCard from './DatasetlistCard';
+import { Alert, Box, Button, Grid, TablePagination, Typography } from '@mui/material';
+import DatasetListCard, { MetricsState } from './DatasetlistCard';
 import ErrorPage from '../../components/Error/Error';
 import Loader from '../../components/Loader';
 import EditDatasetTags from './EditDatasetTags';
@@ -20,7 +20,7 @@ import AlertDialog from '../../components/AlertDialog/AlertDialog';
 import FilterdropDown from '../../components/FilterdropDown/FilterdropDown';
 import { Dataset, FilterCriteria } from '../../types/dataset';
 import { DatasetStatus, DatasetType } from 'types/datasets';
-import { useDatasetExport, usePublishDataset, useUpdateDataset, filterDatasets, combineDatasetWithHealth, datasetRead, datasetConfigStatus, getDatasetSaveErrorMessage } from 'services/dataset';
+import { useDatasetExport, usePublishDataset, useUpdateDataset, filterDatasets, fetchDatasetList, useDatasetListMetrics, mergeDatasetMetrics, datasetRead, datasetConfigStatus, getDatasetSaveErrorMessage } from 'services/dataset';
 import styles from './DatasetList.module.css';
 import { applySavedTags, saveDatasetTags } from './saveDatasetTags';
 import ImportDataset from './ImportDataset';
@@ -36,6 +36,9 @@ interface Action {
   icon: React.ElementType;
   type: string;
 }
+
+const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
+const METRICS_STATUSES = ['Live', 'Retired', 'Purged'];
 
 const transitionActions = new Set([
   'Live',
@@ -125,6 +128,9 @@ const DatasetList: React.FC = () => {
   });
   const [searchText, setSearchText] = useState<string>('');
   const [sortCriteria, setSortCriteria] = useState<string>('last_updated_on');
+  const [page, setPage] = useState<number>(0);
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZE_OPTIONS[0]);
+  const [metricsIncluded, setMetricsIncluded] = useState<boolean>(false);
 
   const handleSortChange = (value: string) => {
     setSortCriteria(value);
@@ -165,7 +171,8 @@ const DatasetList: React.FC = () => {
     setLoading(true);
     setError(false);
     try {
-      const { datasets } = await combineDatasetWithHealth();
+      const { datasets, metricsIncluded } = await fetchDatasetList({ includeMetrics: false });
+      setMetricsIncluded(metricsIncluded);
 
       const statuses = Array.from(
         new Set(datasets.map((dataset) => dataset.status)),
@@ -223,6 +230,34 @@ const DatasetList: React.FC = () => {
   useEffect(() => {
     updateFilteredDatasets(datasets);
   }, [datasets, updateFilteredDatasets]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [filterCriteria, searchText, sortCriteria]);
+
+  const lastPage = Math.max(0, Math.ceil(filteredDatasets.length / pageSize) - 1);
+  const currentPage = Math.min(page, lastPage);
+  const pageDatasets = useMemo(
+    () => filteredDatasets.slice(currentPage * pageSize, (currentPage + 1) * pageSize),
+    [filteredDatasets, currentPage, pageSize],
+  );
+  const pageMetricIds = useMemo(
+    () => _.sortBy(_.uniq(pageDatasets.filter((dataset) => METRICS_STATUSES.includes(dataset.status)).map((dataset) => dataset.dataset_id))),
+    [pageDatasets],
+  );
+  const {
+    data: pageMetrics,
+    isPending: pageMetricsPending,
+    isError: pageMetricsError,
+    refetch: refetchPageMetrics,
+  } = useDatasetListMetrics(pageMetricIds, !metricsIncluded);
+  const displayedDatasets = metricsIncluded ? pageDatasets : mergeDatasetMetrics(pageDatasets, pageMetrics);
+  const getMetricsState = (dataset: Dataset): MetricsState => {
+    if (metricsIncluded || !METRICS_STATUSES.includes(dataset.status)) return 'ready';
+    if (pageMetricsError && !pageMetrics) return 'unavailable';
+    if (pageMetricsPending) return 'loading';
+    return 'ready';
+  };
 
   // Selected tags stay listed so a tag removed from every dataset can still be deselected.
   useEffect(() => {
@@ -329,7 +364,8 @@ const DatasetList: React.FC = () => {
         {
           onSuccess: async () => {
             showAlertMessage(dataset.name, 'success', actionType);
-            const { datasets } = await combineDatasetWithHealth();
+            const { datasets, metricsIncluded } = await fetchDatasetList({ includeMetrics: false });
+            setMetricsIncluded(metricsIncluded);
             setDatasets(datasets);
             setLoading(false);
           },
@@ -421,9 +457,20 @@ const DatasetList: React.FC = () => {
           No datasets available
         </Typography>
       );
-    return filteredDatasets.map((dataset) => (
+    return (
+      <>
+        {pageMetricsError && !metricsIncluded && (
+          <Alert
+            severity="warning"
+            sx={{ mb: 1 }}
+            action={<Button color="inherit" size="small" onClick={() => refetchPageMetrics()}>Retry</Button>}
+          >
+            Could not load health and metrics for this page.
+          </Alert>
+        )}
+        {displayedDatasets.map((dataset) => (
       <DatasetListCard
-        key={`${dataset.dataset_id}-${dataset.status}`}
+        key={`${dataset.dataset_id}-${dataset.status}-${dataset.datasource_ref ?? ''}`}
         dataset={dataset}
         draftDatasetConfigStatus={datasetConfigStatus(dataset)}
         actions={() => getActionsByStatus(dataset.status, dataset)}
@@ -435,8 +482,24 @@ const DatasetList: React.FC = () => {
         ) => {
           handleMenu(event, datasetId, actionType, datasetStatus);
         }}
+        metricsState={getMetricsState(dataset)}
       />
-    ));
+        ))}
+        <TablePagination
+          component="div"
+          count={filteredDatasets.length}
+          page={currentPage}
+          rowsPerPage={pageSize}
+          rowsPerPageOptions={PAGE_SIZE_OPTIONS}
+          onPageChange={(_event, newPage) => setPage(newPage)}
+          onRowsPerPageChange={(event) => {
+            setPageSize(Number(event.target.value));
+            setPage(0);
+          }}
+          labelRowsPerPage="Datasets per page"
+        />
+      </>
+    );
   };
 
   const actions = [{

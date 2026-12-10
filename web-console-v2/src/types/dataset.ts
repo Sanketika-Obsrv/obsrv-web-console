@@ -58,6 +58,16 @@ export interface Dataset {
   };
   connector?: string;
   current_health?: string;
+  datasource_ref?: string | null;
+  health?: string | null;
+  unhealthy_components?: string[];
+  metrics?: {
+    total_events: number;
+    events_today: number;
+    events_yesterday: number;
+    failed_today: number;
+    storage_size_bytes: number;
+  } | null;
   validation_config?: {
     validate: boolean
     mode: string
