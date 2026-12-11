@@ -272,6 +272,8 @@ export const useReadConnectors = ({ connectorId }: { connectorId: string | null 
 };
 
 const omitSuggestions = (schema: any): any => {
+    // Lists (required, enum, type) must stay lists; the object branch below would turn them into {"0": ...}.
+    if (Array.isArray(schema)) return schema.map(omitSuggestions);
     if (typeof schema === 'object' && schema !== null) {
         // Recursively omit 'suggestions' key from the object
         const result: any = {};

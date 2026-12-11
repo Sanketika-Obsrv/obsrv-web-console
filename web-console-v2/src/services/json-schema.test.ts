@@ -1,5 +1,8 @@
 import {
   flattenObject,
+  isTimestampField,
+  keepSchemaKeywords,
+  keptRequired,
   pickDenormFieldPaths,
   unflattenObject,
 } from './json-schema';
@@ -87,5 +90,122 @@ describe('pickDenormFieldPaths', () => {
   it('returns nothing for empty out fields or an empty event', () => {
     expect(pickDenormFieldPaths({ 'school.name': 'A' }, [])).toEqual([]);
     expect(pickDenormFieldPaths({}, ['school'])).toEqual([]);
+  });
+});
+
+describe('keepSchemaKeywords (Schema page save)', () => {
+  const saved = {
+    order_id: { type: 'string', format: 'uuid' },
+    tier: { type: 'string', enum: ['gold', 'silver'] },
+    address: {
+      type: 'object',
+      required: ['city', 'pin'],
+      properties: {
+        city: { type: 'string', enum: ['Bengaluru', 'Mysuru'] },
+        pin: { type: 'string' },
+      },
+    },
+  };
+  // What the table sends back: only the fields it edits.
+  const fromTable = {
+    order_id: {
+      key: 'order_id',
+      type: 'string',
+      data_type: 'string',
+      arrival_format: 'text',
+      isRequired: false,
+    },
+    tier: {
+      key: 'tier',
+      type: 'string',
+      data_type: 'string',
+      arrival_format: 'text',
+      isRequired: false,
+    },
+    address: {
+      key: 'address',
+      type: 'object',
+      data_type: 'object',
+      arrival_format: 'object',
+      isRequired: false,
+      properties: {
+        city: {
+          key: 'city',
+          type: 'string',
+          data_type: 'string',
+          arrival_format: 'text',
+          isRequired: false,
+        },
+      },
+    },
+  };
+
+  it('keeps enum and format that the table does not edit', () => {
+    const result = keepSchemaKeywords(fromTable, saved);
+    expect(result.tier.enum).toEqual(['gold', 'silver']);
+    expect(result.order_id.format).toBe('uuid');
+    expect(result.tier.data_type).toBe('string');
+  });
+
+  it('keeps nested enum and drops deleted fields from the nested required list', () => {
+    const result = keepSchemaKeywords(fromTable, saved);
+    expect(result.address.properties.city.enum).toEqual([
+      'Bengaluru',
+      'Mysuru',
+    ]);
+    expect(result.address.required).toEqual(['city']);
+    expect(result.address.properties.pin).toBeUndefined();
+  });
+
+  it('drops enum when the type was changed on the page', () => {
+    const changed = {
+      ...fromTable,
+      tier: { ...fromTable.tier, type: 'number', data_type: 'number' },
+    };
+    const result = keepSchemaKeywords(changed, saved);
+    expect(result.tier.type).toBe('number');
+    expect(result.tier.enum).toBeUndefined();
+  });
+
+  it('keeps fields that were added on the page as they are', () => {
+    const added = {
+      ...fromTable,
+      note: {
+        key: 'note',
+        type: 'string',
+        data_type: 'string',
+        arrival_format: 'text',
+      },
+    };
+    expect(keepSchemaKeywords(added, saved).note).toEqual(added.note);
+  });
+});
+
+describe('keptRequired', () => {
+  it('keeps the saved required list as a list, minus deleted fields', () => {
+    expect(
+      keptRequired(['order_id', 'order_time'], { order_id: {}, tier: {} }),
+    ).toEqual(['order_id']);
+  });
+  it('returns an empty list when there is no required list', () => {
+    expect(keptRequired(undefined, { order_id: {} })).toEqual([]);
+  });
+});
+
+describe('isTimestampField (Storage page timestamp key options)', () => {
+  it('accepts a field typed by the console data_type', () => {
+    expect(isTimestampField({ data_type: 'date-time' })).toBe(true);
+    expect(isTimestampField({ data_type: 'epoch' })).toBe(true);
+  });
+  it('accepts a field from a schema written through the API, which only has format', () => {
+    expect(isTimestampField({ type: 'string', format: 'date-time' })).toBe(
+      true,
+    );
+  });
+  it('rejects other fields', () => {
+    expect(isTimestampField({ type: 'string', data_type: 'string' })).toBe(
+      false,
+    );
+    expect(isTimestampField({ type: 'string', format: 'uuid' })).toBe(false);
   });
 });
