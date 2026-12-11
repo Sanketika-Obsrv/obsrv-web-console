@@ -1,4 +1,5 @@
 /* eslint-disable */
+import { apiFailureRatioQuery } from './apiHealth';
 export default {
     "node_memory": {
         "query": "(1 - sum(:node_memory_MemAvailable_bytes:sum{cluster=''}) / sum(node_memory_MemTotal_bytes{job='node-exporter',cluster=''})) * 100"
@@ -86,6 +87,12 @@ export default {
     },
     "api_failure_percentage_data_out": {
         "query": '((sum_over_time(sum by (job) (node_failed_api_calls{entity="data-out"})[$interval:30s]) / sum_over_time(sum by (job) (node_total_api_calls{entity="data-out"})[$interval:30s]))*100)'
+    },
+    "api_failure_ratio_data_out": {
+        "query": apiFailureRatioQuery('data-out')
+    },
+    "api_failure_ratio_data_in": {
+        "query": apiFailureRatioQuery('data-in')
     },
     "api_failure_percentage_data_in": {
         "query": '((sum_over_time(sum by (job) (node_failed_api_calls{entity="data-in"})[$interval:30s]) / sum_over_time(sum by (job) (node_total_api_calls{entity="data-in"})[$interval:30s]))*100)'

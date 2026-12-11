@@ -26,8 +26,7 @@ export const getIngestionMetaData = (refresh: any, interval: any) => {
     },
     {
       id: 'apiHealth2',
-      description:
-        "Shows the Http Requests Health. If the API failure percentage is above 1%, then it's UNHEALTHY",
+      description: "This chart shows the total number of events received today",
       chart: (
         <IngestionMetricsCard
           label="Data Received (today)"
