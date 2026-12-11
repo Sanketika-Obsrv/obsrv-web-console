@@ -38,6 +38,7 @@ interface Action {
 }
 
 const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
+const DEFAULT_PAGE_SIZE = 20;
 const METRICS_STATUSES = ['Live', 'Retired', 'Purged'];
 
 const transitionActions = new Set([
@@ -129,7 +130,7 @@ const DatasetList: React.FC = () => {
   const [searchText, setSearchText] = useState<string>('');
   const [sortCriteria, setSortCriteria] = useState<string>('last_updated_on');
   const [page, setPage] = useState<number>(0);
-  const [pageSize, setPageSize] = useState<number>(PAGE_SIZE_OPTIONS[0]);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [metricsIncluded, setMetricsIncluded] = useState<boolean>(false);
 
   const handleSortChange = (value: string) => {
@@ -459,7 +460,7 @@ const DatasetList: React.FC = () => {
       );
     return (
       <>
-        {pageMetricsError && !metricsIncluded && (
+        {pageMetricsError && !pageMetrics && !metricsIncluded && (
           <Alert
             severity="warning"
             sx={{ mb: 1 }}

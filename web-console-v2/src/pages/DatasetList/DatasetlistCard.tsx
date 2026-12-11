@@ -27,6 +27,8 @@ export interface DatasetlistCardProps {
     metricsState?: MetricsState;
 }
 
+const INACTIVE_STATUSES = ['Retired', 'Purged'];
+
 export type MetricsState = 'ready' | 'loading' | 'unavailable';
 
 interface Action {
@@ -44,19 +46,20 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
 }) => {
     const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
     const [selectedDataset, setSelectedDataset] = useState<string | null>(null);
-    const datasetSize = dataset.metrics?.storage_size_bytes ?? 0;
+    const datasetSize = dataset.metrics?.storage_size_bytes ?? null;
     const currentHealth = dataset.health ?? dataset.current_health;
+    const isInactive = INACTIVE_STATUSES.includes(dataset.status);
 
     const eventCounts = {
-        totalEvents: dataset.metrics?.total_events ?? 0,
-        totalEventsToday: dataset.metrics?.events_today ?? 0,
-        totalEventsYesterday: dataset.metrics?.events_yesterday ?? 0,
-        eventsFailedToday: dataset.metrics?.failed_today ?? 0,
+        totalEvents: dataset.metrics?.total_events ?? null,
+        totalEventsToday: dataset.metrics?.events_today ?? null,
+        totalEventsYesterday: dataset.metrics?.events_yesterday ?? null,
+        eventsFailedToday: dataset.metrics?.failed_today ?? null,
     };
 
     const renderMetric = (value: React.ReactNode) => {
         if (metricsState === 'loading') return <Skeleton variant="text" width={48} data-testid="metric-loading" />;
-        if (metricsState === 'unavailable') return '—';
+        if (metricsState === 'unavailable' || value === null || value === undefined) return '—';
         return value;
     };
 
@@ -148,7 +151,7 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
     return (
         <Box
             key={`${dataset.dataset_id}-${dataset.status}`}
-            className={dataset.status === 'Retired' ? styles.cardContainerRetired : styles.cardContainerActive}
+            className={isInactive ? styles.cardContainerRetired : styles.cardContainerActive}
         >
             {dataset?.status === 'Draft' || dataset?.status === 'ReadyToPublish' ?
                 <>
@@ -204,7 +207,7 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
                             )}
                         </Grid>
                     ))}
-                    {dataset.status === 'Retired' && (
+                    {isInactive && (
                         <>
                             <Grid item xs={1} className={styles.gridItem}>
                                 <Typography variant="captionMedium">
@@ -219,12 +222,12 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
                                     Size
                                 </Typography>
                                 <Typography variant="caption">
-                                    {renderMetric(prettyBytes(datasetSize))}
+                                    {renderMetric(datasetSize === null ? null : prettyBytes(datasetSize))}
                                 </Typography>
                             </Grid>
                         </>
                     )}
-                    {dataset.status !== 'Retired' && (
+                    {!isInactive && (
                         <>
                             <Grid item xs={1.5} className={styles.gridItem}>
                                 <Typography variant="captionMedium">
@@ -268,7 +271,7 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
                                     Size
                                 </Typography>
                                 <Typography variant="caption">
-                                    {renderMetric(prettyBytes(datasetSize))}
+                                    {renderMetric(datasetSize === null ? null : prettyBytes(datasetSize))}
                                 </Typography>
                             </Grid>
                         </>

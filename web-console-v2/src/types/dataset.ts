@@ -62,11 +62,11 @@ export interface Dataset {
   health?: string | null;
   unhealthy_components?: string[];
   metrics?: {
-    total_events: number;
-    events_today: number;
-    events_yesterday: number;
-    failed_today: number;
-    storage_size_bytes: number;
+    total_events: number | null;
+    events_today: number | null;
+    events_yesterday: number | null;
+    failed_today: number | null;
+    storage_size_bytes: number | null;
   } | null;
   validation_config?: {
     validate: boolean

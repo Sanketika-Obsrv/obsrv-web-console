@@ -88,7 +88,7 @@ describe('DatasetList pagination with per-page metrics', () => {
     });
   });
 
-  it('lists without metrics, shows 5 datasets per page by default and requests metrics only for the visible Live datasets', async () => {
+  it('lists without metrics, shows 20 datasets per page by default and requests metrics only for the visible Live datasets', async () => {
     mockFetchDatasetList.mockResolvedValue({
       datasets: [draftDataset, ...liveDatasets],
       metricsIncluded: false,
@@ -100,19 +100,19 @@ describe('DatasetList pagination with per-page metrics', () => {
       includeMetrics: false,
     });
     expect(screen.getByText('draft-1')).toBeInTheDocument();
-    expect(screen.getByText('ds-03')).toBeInTheDocument();
-    expect(screen.queryByText('ds-04')).not.toBeInTheDocument();
+    expect(screen.getByText('ds-18')).toBeInTheDocument();
+    expect(screen.queryByText('ds-19')).not.toBeInTheDocument();
     expect(lastCall()[0]).toEqual(
-      liveDatasets.slice(0, 4).map((dataset) => dataset.dataset_id),
+      liveDatasets.slice(0, 19).map((dataset) => dataset.dataset_id),
     );
     expect(lastCall()[1]).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: /next page/i }));
 
-    await waitFor(() => expect(screen.getByText('ds-04')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('ds-19')).toBeInTheDocument());
     expect(screen.queryByText('ds-00')).not.toBeInTheDocument();
     expect(lastCall()[0]).toEqual(
-      liveDatasets.slice(4, 9).map((dataset) => dataset.dataset_id),
+      liveDatasets.slice(19, 23).map((dataset) => dataset.dataset_id),
     );
   });
 
@@ -169,6 +169,38 @@ describe('DatasetList pagination with per-page metrics', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  it('keeps showing the last metrics without a warning when only a background refresh fails', async () => {
+    mockFetchDatasetList.mockResolvedValue({
+      datasets: liveDatasets.slice(0, 1),
+      metricsIncluded: false,
+    });
+    mockUseDatasetListMetrics.mockReturnValue({
+      data: [
+        {
+          dataset_id: 'ds-00',
+          health: 'Healthy',
+          unhealthy_components: [],
+          metrics: {
+            total_events: 77,
+            events_today: 0,
+            events_yesterday: 0,
+            failed_today: 0,
+            storage_size_bytes: 0,
+          },
+        },
+      ],
+      isPending: false,
+      isError: true,
+      refetch: jest.fn(),
+    });
+    render(<DatasetList />);
+
+    await waitFor(() => expect(screen.getByText('77')).toBeInTheDocument());
+    expect(
+      screen.queryByText('Could not load health and metrics for this page.'),
+    ).not.toBeInTheDocument();
   });
 
   it('uses the metrics from the list and does not request page metrics when an older API returned them', async () => {

@@ -427,13 +427,18 @@ export const fetchDatasetList = async ({ includeMetrics = true }: { includeMetri
 
 export type DatasetPageMetrics = Pick<Dataset, 'dataset_id' | 'health' | 'unhealthy_components' | 'metrics'> & { datasource_ref?: string | null };
 
+// Kept at or below the API's dataset_list_max_metrics_ids so any page size works.
+const METRICS_IDS_PER_REQUEST = 20;
+
 export const fetchDatasetListMetrics = async (datasetIds: string[]): Promise<DatasetPageMetrics[]> => {
-    const request = generateRequestBody({
-        request: { dataset_ids: datasetIds },
-        apiId: 'api.datasets.list.metrics'
-    });
-    const response = await http.post(`${ENDPOINTS.LIST_DATASET_METRICS}`, request).then(transformResponse);
-    return response?.data || [];
+    const responses = await Promise.all(_.chunk(datasetIds, METRICS_IDS_PER_REQUEST).map((ids) => {
+        const request = generateRequestBody({
+            request: { dataset_ids: ids },
+            apiId: 'api.datasets.list.metrics'
+        });
+        return http.post(`${ENDPOINTS.LIST_DATASET_METRICS}`, request).then(transformResponse);
+    }));
+    return _.flatMap(responses, (response) => response?.data || []);
 };
 
 export const useDatasetListMetrics = (datasetIds: string[], enabled: boolean) =>

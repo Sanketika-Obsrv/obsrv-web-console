@@ -113,6 +113,20 @@ describe('DatasetlistCard metrics states', () => {
     expect(screen.queryByText('0')).not.toBeInTheDocument();
   });
 
+  it('shows a dash for metrics the API returned as null', () => {
+    renderCard({
+      metrics: { ...metrics, total_events: null, storage_size_bytes: null },
+    });
+    expect(screen.getAllByText('—')).toHaveLength(2);
+    expect(screen.getByText('12')).toBeInTheDocument();
+  });
+
+  it('shows Purged datasets like Retired ones, without a health column', () => {
+    renderCard({ status: 'Purged', health: null });
+    expect(screen.queryByText('Current Health')).not.toBeInTheDocument();
+    expect(screen.getByText('1234')).toBeInTheDocument();
+  });
+
   it('shows Volume and Size for Retired datasets', () => {
     renderCard({ status: 'Retired', health: null });
     expect(screen.getByText('1234')).toBeInTheDocument();

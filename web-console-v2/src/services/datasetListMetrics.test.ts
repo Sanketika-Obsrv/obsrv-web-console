@@ -134,4 +134,19 @@ describe('dataset list service', () => {
     });
     expect(rows).toEqual([{ dataset_id: 'orders' }]);
   });
+
+  it('splits a large page into requests of at most 20 ids and merges the results', async () => {
+    const ids = Array.from({ length: 45 }, (_unused, index) => `ds-${index}`);
+    post.mockImplementation(
+      (_url: string, body: { request: { dataset_ids: string[] } }) =>
+        okResponse(
+          body.request.dataset_ids.map((id: string) => ({ dataset_id: id })),
+        ),
+    );
+    const rows = await fetchDatasetListMetrics(ids);
+    expect(
+      post.mock.calls.map((call) => call[1].request.dataset_ids.length),
+    ).toEqual([20, 20, 5]);
+    expect(rows.map((row) => row.dataset_id)).toEqual(ids);
+  });
 });
