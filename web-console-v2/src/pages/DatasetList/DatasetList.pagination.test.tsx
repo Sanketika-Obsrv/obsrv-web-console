@@ -29,8 +29,24 @@ jest.mock(
 jest.mock(
   '../../components/FilterdropDown/FilterdropDown',
   () =>
-    function FilterdropDown() {
-      return <div />;
+    function FilterdropDown(props: {
+      onSearchChange: (value: string) => void;
+      onFilterChange: (name: string, values: string[]) => void;
+      onSortChange: (value: string) => void;
+    }) {
+      return (
+        <div>
+          <button onClick={() => props.onSearchChange('ds')}>
+            test-search
+          </button>
+          <button onClick={() => props.onFilterChange('status', ['Live'])}>
+            test-filter
+          </button>
+          <button onClick={() => props.onSortChange('last_updated_on')}>
+            test-sort
+          </button>
+        </div>
+      );
     },
 );
 jest.mock('./ImportDataset', () => () => null);
@@ -51,7 +67,10 @@ jest.mock('services/dataset', () => {
       mockUseDatasetListMetrics(ids, enabled),
     useUpdateDataset: () => ({ mutateAsync: jest.fn() }),
     useDatasetExport: () => ({ mutate: jest.fn() }),
-    usePublishDataset: () => ({ mutate: jest.fn() }),
+    usePublishDataset: () => ({
+      mutate: (_args: unknown, options: { onSuccess: () => void }) =>
+        options.onSuccess(),
+    }),
   };
 });
 
@@ -227,5 +246,72 @@ describe('DatasetList pagination with per-page metrics', () => {
     );
     expect(screen.getByText('9')).toBeInTheDocument();
     expect(lastCall()[1]).toBe(false);
+  });
+
+  it.each(['test-search', 'test-filter', 'test-sort'])(
+    'goes back to the first page when %s changes the list',
+    async (control) => {
+      mockFetchDatasetList.mockResolvedValue({
+        datasets: liveDatasets,
+        metricsIncluded: false,
+      });
+      render(<DatasetList />);
+      await waitFor(() =>
+        expect(screen.getByText('ds-00')).toBeInTheDocument(),
+      );
+      fireEvent.click(screen.getByRole('button', { name: /next page/i }));
+      await waitFor(() =>
+        expect(screen.getByText('ds-20')).toBeInTheDocument(),
+      );
+
+      fireEvent.click(screen.getByText(control));
+
+      await waitFor(() =>
+        expect(screen.getByText('ds-00')).toBeInTheDocument(),
+      );
+      expect(screen.queryByText('ds-20')).not.toBeInTheDocument();
+    },
+  );
+
+  it('shows the chosen number of datasets per page and requests metrics for those only', async () => {
+    mockFetchDatasetList.mockResolvedValue({
+      datasets: liveDatasets,
+      metricsIncluded: false,
+    });
+    render(<DatasetList />);
+    await waitFor(() => expect(screen.getByText('ds-19')).toBeInTheDocument());
+
+    fireEvent.mouseDown(screen.getByRole('combobox'));
+    fireEvent.click(await screen.findByRole('option', { name: '5' }));
+
+    await waitFor(() =>
+      expect(screen.queryByText('ds-05')).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText('ds-04')).toBeInTheDocument();
+    expect(lastCall()[0]).toEqual(
+      liveDatasets.slice(0, 5).map((dataset) => dataset.dataset_id),
+    );
+  });
+
+  it('moves back to the last page that still has datasets after the only dataset on the last page is retired', async () => {
+    mockFetchDatasetList
+      .mockResolvedValueOnce({
+        datasets: liveDatasets.slice(0, 21),
+        metricsIncluded: false,
+      })
+      .mockResolvedValueOnce({
+        datasets: liveDatasets.slice(0, 20),
+        metricsIncluded: false,
+      });
+    render(<DatasetList />);
+    await waitFor(() => expect(screen.getByText('ds-00')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /next page/i }));
+    await waitFor(() => expect(screen.getByText('ds-20')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId('MoreVertIcon'));
+    fireEvent.click(await screen.findByText('Retire'));
+
+    await waitFor(() => expect(screen.getByText('ds-00')).toBeInTheDocument());
+    expect(screen.queryByText('ds-20')).not.toBeInTheDocument();
   });
 });

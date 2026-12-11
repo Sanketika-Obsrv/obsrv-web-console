@@ -427,18 +427,24 @@ export const fetchDatasetList = async ({ includeMetrics = true }: { includeMetri
 
 export type DatasetPageMetrics = Pick<Dataset, 'dataset_id' | 'health' | 'unhealthy_components' | 'metrics'> & { datasource_ref?: string | null };
 
-// Kept at or below the API's dataset_list_max_metrics_ids so any page size works.
+// The API's dataset_list_max_metrics_ids must be at least this.
 const METRICS_IDS_PER_REQUEST = 20;
 
 export const fetchDatasetListMetrics = async (datasetIds: string[]): Promise<DatasetPageMetrics[]> => {
-    const responses = await Promise.all(_.chunk(datasetIds, METRICS_IDS_PER_REQUEST).map((ids) => {
+    const batches = _.chunk(datasetIds, METRICS_IDS_PER_REQUEST);
+    const responses = await Promise.allSettled(batches.map((ids) => {
         const request = generateRequestBody({
             request: { dataset_ids: ids },
             apiId: 'api.datasets.list.metrics'
         });
         return http.post(`${ENDPOINTS.LIST_DATASET_METRICS}`, request).then(transformResponse);
     }));
-    return _.flatMap(responses, (response) => response?.data || []);
+    const failed = responses.filter((response): response is PromiseRejectedResult => response.status === 'rejected');
+    if (failed.length === responses.length) throw failed[0]?.reason;
+    // A failed batch only affects its own datasets, which show as unavailable.
+    return _.flatMap(responses, (response, index) => response.status === 'fulfilled'
+        ? (response.value?.data || [])
+        : batches[index].map((dataset_id) => ({ dataset_id, health: null, unhealthy_components: [], metrics: null })));
 };
 
 export const useDatasetListMetrics = (datasetIds: string[], enabled: boolean) =>
@@ -447,15 +453,18 @@ export const useDatasetListMetrics = (datasetIds: string[], enabled: boolean) =>
         queryFn: () => fetchDatasetListMetrics(datasetIds),
         enabled: enabled && datasetIds.length > 0,
         staleTime: 30000,
+        gcTime: metricsStaleTime * 5,
         refetchInterval: metricsStaleTime
     });
 
 export const mergeDatasetMetrics = (datasets: Dataset[], metrics: DatasetPageMetrics[] | undefined): Dataset[] => {
     if (!metrics) return datasets;
     const byIdAndRef = _.keyBy(metrics, (row) => `${row.dataset_id}|${row.datasource_ref ?? ''}`);
-    const byId = _.keyBy(metrics, 'dataset_id');
+    // The API returns one row per primary datasource; a row whose datasource_ref does not match (e.g. a card built
+    // from a draft) takes the first row for its dataset.
+    const firstById = _.mapValues(_.groupBy(metrics, 'dataset_id'), (rows) => rows[0]);
     return datasets.map((dataset) => {
-        const row = byIdAndRef[`${dataset.dataset_id}|${dataset.datasource_ref ?? ''}`] || byId[dataset.dataset_id];
+        const row = byIdAndRef[`${dataset.dataset_id}|${dataset.datasource_ref ?? ''}`] || firstById[dataset.dataset_id];
         if (!row) return dataset;
         return { ...dataset, health: row.health ?? null, unhealthy_components: row.unhealthy_components ?? [], metrics: row.metrics ?? null };
     });

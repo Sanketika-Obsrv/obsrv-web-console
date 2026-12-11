@@ -65,6 +65,7 @@ const excludedActions: Record<string, string[]> = {
   ReadyToPublish: ['Retire', 'View', 'Metrics', 'Events', 'Rollup'],
   Live: ['Live', 'Delete', 'Edit_tag',],
   Retired: ['Delete', 'Live', 'Retire', 'Edit_tag', 'Edit', 'View', 'Metrics', 'Events', 'Rollup'],
+  Purged: ['Delete', 'Live', 'Retire', 'Edit_tag', 'Edit', 'View', 'Metrics', 'Events', 'Rollup'],
 };
 const defaultFilters = {
   status: ['Draft', 'ReadyToPublish', 'Live', 'Retired'],
@@ -135,6 +136,7 @@ const DatasetList: React.FC = () => {
 
   const handleSortChange = (value: string) => {
     setSortCriteria(value);
+    setPage(0);
     if (value === 'last_updated_on') {
       const sortedDatasets = [...datasets].sort((a, b) => {
         const dateA = new Date(a.updated_date).getTime();
@@ -232,10 +234,6 @@ const DatasetList: React.FC = () => {
     updateFilteredDatasets(datasets);
   }, [datasets, updateFilteredDatasets]);
 
-  useEffect(() => {
-    setPage(0);
-  }, [filterCriteria, searchText, sortCriteria]);
-
   const lastPage = Math.max(0, Math.ceil(filteredDatasets.length / pageSize) - 1);
   const currentPage = Math.min(page, lastPage);
   const pageDatasets = useMemo(
@@ -273,6 +271,7 @@ const DatasetList: React.FC = () => {
 
 
   const handleFilterChange = (filterName: string, values: string[]) => {
+    setPage(0);
     setFilterCriteria((prevCriteria) => ({
       ...prevCriteria,
       [filterName]: values,
@@ -283,6 +282,7 @@ const DatasetList: React.FC = () => {
 
   const handleSearchChange = (value: string) => {
     setSearchText(value);
+    setPage(0);
   };
 
   const getActionsByStatus = (status: string, dataset: any): Action[] => {

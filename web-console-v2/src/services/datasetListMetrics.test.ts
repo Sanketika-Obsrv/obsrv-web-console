@@ -1,8 +1,12 @@
+import React from 'react';
+import { renderHook, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http } from './http';
 import {
   fetchDatasetList,
   fetchDatasetListMetrics,
   mergeDatasetMetrics,
+  useDatasetListMetrics,
 } from './dataset';
 import { Dataset } from 'types/dataset';
 
@@ -148,5 +152,109 @@ describe('dataset list service', () => {
       post.mock.calls.map((call) => call[1].request.dataset_ids.length),
     ).toEqual([20, 20, 5]);
     expect(rows.map((row) => row.dataset_id)).toEqual(ids);
+  });
+
+  it('shows only the datasets of a failed batch as unavailable', async () => {
+    const ids = Array.from({ length: 25 }, (_unused, index) => `ds-${index}`);
+    post.mockImplementation(
+      (_url: string, body: { request: { dataset_ids: string[] } }) =>
+        body.request.dataset_ids.length === 20
+          ? Promise.reject({ response: { status: 500 } })
+          : okResponse(
+              body.request.dataset_ids.map((id: string) => ({
+                dataset_id: id,
+                health: 'Healthy',
+              })),
+            ),
+    );
+    const rows = await fetchDatasetListMetrics(ids);
+    expect(rows).toHaveLength(25);
+    expect(rows[0]).toEqual({
+      dataset_id: 'ds-0',
+      health: null,
+      unhealthy_components: [],
+      metrics: null,
+    });
+    expect(rows[24]).toMatchObject({ dataset_id: 'ds-24', health: 'Healthy' });
+  });
+
+  it('fails when every batch fails, so the page can offer a retry', async () => {
+    post.mockReturnValue(Promise.reject({ response: { status: 500 } }));
+    await expect(fetchDatasetListMetrics(['a', 'b'])).rejects.toEqual({
+      response: { status: 500 },
+    });
+  });
+});
+
+describe('useDatasetListMetrics', () => {
+  // Same defaults as the app's queryClient, which drops unused queries immediately (gcTime 0).
+  const appClient = () =>
+    new QueryClient({
+      defaultOptions: {
+        queries: { gcTime: 0, retry: false, refetchOnWindowFocus: false },
+      },
+    });
+  const withClient = (client: QueryClient) =>
+    function QueryWrapper({ children }: { children: React.ReactNode }) {
+      return React.createElement(QueryClientProvider, { client }, children);
+    };
+
+  beforeEach(() => post.mockReset());
+
+  it('does not request anything when there are no ids or it is disabled', async () => {
+    const client = appClient();
+    renderHook(() => useDatasetListMetrics([], true), {
+      wrapper: withClient(client),
+    });
+    renderHook(() => useDatasetListMetrics(['orders'], false), {
+      wrapper: withClient(client),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("keeps a page's metrics when the user comes back to it within the stale time", async () => {
+    post.mockImplementation(() => okResponse([{ dataset_id: 'orders' }]));
+    const client = appClient();
+    const first = renderHook(() => useDatasetListMetrics(['orders'], true), {
+      wrapper: withClient(client),
+    });
+    await waitFor(() =>
+      expect(first.result.current.data).toEqual([{ dataset_id: 'orders' }]),
+    );
+    first.unmount();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const second = renderHook(() => useDatasetListMetrics(['orders'], true), {
+      wrapper: withClient(client),
+    });
+
+    expect(second.result.current.data).toEqual([{ dataset_id: 'orders' }]);
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests again when the page ids change', async () => {
+    post.mockImplementation(
+      (_url: string, body: { request: { dataset_ids: string[] } }) =>
+        okResponse(
+          body.request.dataset_ids.map((id: string) => ({ dataset_id: id })),
+        ),
+    );
+    const client = appClient();
+    const { result, rerender } = renderHook(
+      ({ ids }) => useDatasetListMetrics(ids, true),
+      {
+        wrapper: withClient(client),
+        initialProps: { ids: ['a'] },
+      },
+    );
+    await waitFor(() =>
+      expect(result.current.data).toEqual([{ dataset_id: 'a' }]),
+    );
+    rerender({ ids: ['b'] });
+    await waitFor(() =>
+      expect(result.current.data).toEqual([{ dataset_id: 'b' }]),
+    );
+    expect(post).toHaveBeenCalledTimes(2);
   });
 });
