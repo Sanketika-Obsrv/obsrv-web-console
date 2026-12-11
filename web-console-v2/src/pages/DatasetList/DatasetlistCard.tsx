@@ -1,13 +1,11 @@
 import React, { useState, MouseEvent, useMemo } from 'react';
 import { Dataset } from 'types/dataset';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
-import { Box, Grid, IconButton, LinearProgress, LinearProgressProps, Menu, MenuItem, Typography } from '@mui/material';
+import { Box, Grid, IconButton, LinearProgress, LinearProgressProps, Menu, MenuItem, Skeleton, Typography } from '@mui/material';
 import _ from 'lodash';
 import styles from './DatasetlistCard.module.css';
 import { theme } from 'theme';
 import DraftStatusCheckboxes from './DraftStatusChecboxes';
-import { DatasetType } from 'types/datasets';
-import { useDruidDatasource, useEventsFailedToday, useTotalEvents, useTotalEventsToday, useTotalEventsYesterday } from 'services/dataset';
 import prettyBytes from 'pretty-bytes';
 
 export interface DatasetlistCardProps {
@@ -26,7 +24,12 @@ export interface DatasetlistCardProps {
         actionType: string,
         datasetStatus: string,
     ) => void;
+    metricsState?: MetricsState;
 }
+
+const INACTIVE_STATUSES = ['Retired', 'Purged'];
+
+export type MetricsState = 'ready' | 'loading' | 'unavailable';
 
 interface Action {
     label: string;
@@ -39,28 +42,25 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
     draftDatasetConfigStatus,
     actions,
     onMenuAction,
+    metricsState = 'ready',
 }) => {
     const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
     const [selectedDataset, setSelectedDataset] = useState<string | null>(null);
-    const { data: druidData } = useDruidDatasource();
-    const datasetSize = druidData?.[dataset.dataset_id] || 0;
-
-    const isMasterDataset = dataset.type === DatasetType.MasterDataset;
-
-    const { data: totalEventsData } = useTotalEvents(dataset.dataset_id, isMasterDataset);
-    const { data: totalEventsTodayData } = useTotalEventsToday(dataset.dataset_id, isMasterDataset);
-    const { data: totalEventsYesterdayData } = useTotalEventsYesterday(dataset.dataset_id, isMasterDataset);
-    const { data: eventsFailedTodayData } = useEventsFailedToday(dataset.dataset_id, isMasterDataset);
-
-    const getEventCount = (data: any) => {
-        return _.isArray(data) ? _.first(data) || '0' : data || '0';
-    }
+    const datasetSize = dataset.metrics?.storage_size_bytes ?? null;
+    const currentHealth = dataset.health ?? dataset.current_health;
+    const isInactive = INACTIVE_STATUSES.includes(dataset.status);
 
     const eventCounts = {
-        totalEvents: getEventCount(totalEventsData),
-        totalEventsToday: getEventCount(totalEventsTodayData),
-        totalEventsYesterday: getEventCount(totalEventsYesterdayData),
-        eventsFailedToday: getEventCount(eventsFailedTodayData),
+        totalEvents: dataset.metrics?.total_events ?? null,
+        totalEventsToday: dataset.metrics?.events_today ?? null,
+        totalEventsYesterday: dataset.metrics?.events_yesterday ?? null,
+        eventsFailedToday: dataset.metrics?.failed_today ?? null,
+    };
+
+    const renderMetric = (value: React.ReactNode) => {
+        if (metricsState === 'loading') return <Skeleton variant="text" width={48} data-testid="metric-loading" />;
+        if (metricsState === 'unavailable' || value === null || value === undefined) return '—';
+        return value;
     };
 
     const handleMenuClick = (
@@ -105,7 +105,7 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
         { label: 'Total Events (Today)', value: eventCounts.totalEventsToday },
         { label: 'Total Events (Yesterday)', value: eventCounts.totalEventsYesterday },
         { label: 'Events Failed (Today)', value: eventCounts.eventsFailedToday }
-    ], [eventCounts]);
+    ], [eventCounts.totalEventsToday, eventCounts.totalEventsYesterday, eventCounts.eventsFailedToday]);
 
     const getStatusLabel = useMemo(() => {
         const statusMap = {
@@ -151,7 +151,7 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
     return (
         <Box
             key={`${dataset.dataset_id}-${dataset.status}`}
-            className={dataset.status === 'Retired' ? styles.cardContainerRetired : styles.cardContainerActive}
+            className={isInactive ? styles.cardContainerRetired : styles.cardContainerActive}
         >
             {dataset?.status === 'Draft' || dataset?.status === 'ReadyToPublish' ?
                 <>
@@ -207,14 +207,14 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
                             )}
                         </Grid>
                     ))}
-                    {dataset.status === 'Retired' && (
+                    {isInactive && (
                         <>
                             <Grid item xs={1} className={styles.gridItem}>
                                 <Typography variant="captionMedium">
                                     Volume
                                 </Typography>
                                 <Typography variant="caption">
-                                    {eventCounts.totalEvents}
+                                    {renderMetric(eventCounts.totalEvents)}
                                 </Typography>
                             </Grid>
                             <Grid item xs={1} className={styles.gridItemNoBorder}>
@@ -222,33 +222,39 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
                                     Size
                                 </Typography>
                                 <Typography variant="caption">
-                                    {prettyBytes(datasetSize)}
+                                    {renderMetric(datasetSize === null ? null : prettyBytes(datasetSize))}
                                 </Typography>
                             </Grid>
                         </>
                     )}
-                    {dataset.status !== 'Retired' && (
+                    {!isInactive && (
                         <>
                             <Grid item xs={1.5} className={styles.gridItem}>
                                 <Typography variant="captionMedium">
                                     Current Health
                                 </Typography>
-                                <Typography
-                                    variant="caption"
-                                    sx={{
-                                        color: dataset.current_health?.toLowerCase() === 'healthy'
-                                            ? theme.palette.success.main
-                                            : theme.palette.error.main
-                                    }}
-                                >
-                                    {dataset.current_health}
-                                </Typography>
+                                {metricsState === 'loading' ? (
+                                    <Typography variant="caption"><Skeleton variant="text" width={56} data-testid="health-loading" /></Typography>
+                                ) : !currentHealth ? (
+                                    <Typography variant="caption">—</Typography>
+                                ) : (
+                                    <Typography
+                                        variant="caption"
+                                        sx={{
+                                            color: currentHealth.toLowerCase() === 'healthy'
+                                                ? theme.palette.success.main
+                                                : theme.palette.error.main
+                                        }}
+                                    >
+                                        {currentHealth}
+                                    </Typography>
+                                )}
                             </Grid>
                             {eventFields.map((field, index) => (
                                 <Grid item xs={1.8} key={index} className={styles.gridItem}>
                                     <Typography variant="captionMedium">{field.label}</Typography>
                                     <Typography variant="caption">
-                                        {field.value}
+                                        {renderMetric(field.value)}
                                     </Typography>
                                 </Grid>
                             ))}
@@ -257,7 +263,7 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
                                     Volume
                                 </Typography>
                                 <Typography variant="caption">
-                                    {eventCounts.totalEvents}
+                                    {renderMetric(eventCounts.totalEvents)}
                                 </Typography>
                             </Grid>
                             <Grid item xs={1} className={styles.gridItemNoBorder}>
@@ -265,7 +271,7 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
                                     Size
                                 </Typography>
                                 <Typography variant="caption">
-                                    {prettyBytes(datasetSize)}
+                                    {renderMetric(datasetSize === null ? null : prettyBytes(datasetSize))}
                                 </Typography>
                             </Grid>
                         </>
