@@ -15,11 +15,11 @@ export const getApiMetaData = (refresh: any, interval: any) => {
     {
       id: 'apiHealth',
       description:
-        "Shows the Http Requests Health. If the API failure percentage is above 1%, then it's UNHEALTHY",
+        "Shows the API health over the last 15 minutes: green when no API calls fail, orange when up to 5% fail, red when more than 5% fail.",
       chart: (
         <MetricsCard
           label="Health Status"
-          description="Shows the Http Requests Health. If the API failure percentage is above 1%, then it's UNHEALTHY"
+          description="Shows the API health over the last 15 minutes: green when no API calls fail, orange when up to 5% fail, red when more than 5% fail."
           icon={
             <MonitorHeartIcon className={styles.monitorIcon} />
           }
@@ -52,7 +52,7 @@ export const getApiMetaData = (refresh: any, interval: any) => {
     {
       id: 'apiMaxResponseTime',
       description:
-        "Shows the Http Requests Health. If the API failure percentage is above 1%, then it's UNHEALTHY",
+        "Shows the max API Response time for today",
       chart: (
         <MetricsCard
           label="Response Time (Max)"
@@ -72,11 +72,11 @@ export const getApiMetaData = (refresh: any, interval: any) => {
     {
       id: 'apiFailurePercentage',
       description:
-        "Shows the api failure percentage for today",
+        "Shows the % of API calls that failed in the last 15 minutes",
       chart: (
         <MetricsCard
-          label="API Failure Percentage"
-          description="Shows the api failure percentage for today"
+          label="API Failure % (last 15 min)"
+          description="Shows the % of API calls that failed in the last 15 minutes"
           icon={
             <TrendingDownIcon className={styles.tradingDownIcon} />
           }
