@@ -118,3 +118,31 @@ describe('getDatasetSaveErrorMessage', () => {
     );
   });
 });
+
+describe('useUpdateDataset schema payload', () => {
+  it('keeps lists in the schema as lists and still drops suggestions', async () => {
+    (http.patch as jest.Mock).mockResolvedValueOnce({ data: { result: {} } });
+    const { result } = renderHook(() => useUpdateDataset(), { wrapper });
+    result.current.mutate({
+      data: {
+        dataset_id: 'd1',
+        version_key: '1',
+        data_schema: {
+          type: 'object',
+          properties: {
+            order_id: { type: 'string', suggestions: [{ message: 'x' }] },
+            status: { type: ['string', 'null'], enum: ['new', 'paid'] },
+          },
+          required: ['order_id'],
+        },
+      },
+    });
+    await waitFor(() => expect(http.patch).toHaveBeenCalled());
+    const sent = (http.patch as jest.Mock).mock.calls.at(-1)[1].request
+      .data_schema;
+    expect(sent.required).toEqual(['order_id']);
+    expect(sent.properties.status.type).toEqual(['string', 'null']);
+    expect(sent.properties.status.enum).toEqual(['new', 'paid']);
+    expect(sent.properties.order_id).not.toHaveProperty('suggestions');
+  });
+});

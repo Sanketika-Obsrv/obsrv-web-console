@@ -11,6 +11,7 @@ import styles from 'pages/DatasetCreation/ConnectorConfiguration/ConnectorConfig
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useFetchDatasetsById, useUpdateDataset } from 'services/dataset';
+import { isTimestampField } from 'services/json-schema';
 import { extractTransformationOptionsWithType } from '../Processing/Processing';
 import storageStyle from './Storage.module.css';
 import { getSystemSetting } from 'services/configData';
@@ -64,20 +65,19 @@ const Storage = () => {
     const datasetConfig = _.get(fetchData, 'dataset_config', {});
     const datasetConfig_indexing = _.get(fetchData, 'dataset_config.indexing_config', {});
     const datasetConfig_keys = _.get(fetchData, 'dataset_config.keys_config', {});
-    const timeStampTypes = ['date', 'timestamp', 'date-time', 'epoch'];
 
     useEffect(() => {
         if(fetchDatasetType) {
             setDatasetType(fetchDatasetType)
             const getColumns: any = extractTransformationOptionsWithType(fetchData?.data_schema || {});
             const timestampKeys: any = _.compact(getColumns.map((option: any) =>{
-                if (timeStampTypes.includes(option.data_type)) {
+                if (isTimestampField(option)) {
                     return option.field
                 }
             }  
             ));
             const nonTimestampKeys: any =  _.compact(getColumns.map((option: any) =>{
-                if (!timeStampTypes.includes(option.data_type)) {
+                if (!isTimestampField(option)) {
                     return option.field
                 }
             }  

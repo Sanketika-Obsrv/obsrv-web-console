@@ -483,6 +483,36 @@ export const updateJSONSchema = (
     return clonedOriginal;
 };
 
+const TIMESTAMP_TYPES = ['date', 'timestamp', 'date-time', 'epoch'];
+
+// A field can be a timestamp key if the console's data_type or the JSON-schema format says so (schemas written through the API only have format).
+export const isTimestampField = (field: Record<string, any>): boolean =>
+    TIMESTAMP_TYPES.includes(field?.data_type) || TIMESTAMP_TYPES.includes(field?.format);
+
+// Keywords that only make sense for one type; dropped when the Schema page changes a field's type.
+const TYPE_SPECIFIC_KEYWORDS = ['enum', 'const', 'format', 'pattern', 'minLength', 'maxLength', 'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'items', 'minItems', 'maxItems', 'uniqueItems'];
+
+// The Schema page table only edits some fields of each property. Add back everything else (enum, format, required, ...) from the saved schema.
+export const keepSchemaKeywords = (properties: Record<string, any>, savedProperties: Record<string, any> = {}): Record<string, any> =>
+    _.mapValues(properties, (property, key) => {
+        const saved = savedProperties?.[key];
+        if (!_.isPlainObject(saved)) return property;
+        const carried = saved.type !== undefined && property.type !== undefined && saved.type !== property.type
+            ? _.omit(saved, TYPE_SPECIFIC_KEYWORDS)
+            : saved;
+        const merged: Record<string, any> = { ..._.omit(carried, ['properties']), ...property };
+        if (property.properties) merged.properties = keepSchemaKeywords(property.properties, saved.properties);
+        if (Array.isArray(saved.required)) {
+            merged.required = keptRequired(saved.required, merged.properties);
+            if (_.isEmpty(merged.required)) delete merged.required;
+        }
+        return merged;
+    });
+
+// The saved required list, minus fields that are no longer in the schema.
+export const keptRequired = (required: unknown, properties: Record<string, any> = {}): string[] =>
+    Array.isArray(required) ? required.filter((field) => _.has(properties, field)) : [];
+
 export const formatSchemaItem = (key: string, item: any): any => {
     const schemaType = item.type || 'string';
     const dataType = item.data_type || 'string';
