@@ -9,11 +9,6 @@ import { DatasetStatus } from 'types/datasets';
 import { generateDatasetState } from './datasetState';
 import { downloadJsonFile } from 'utils/downloadUtils';
 import { Dataset, FilterCriteria } from 'types/dataset';
-import { fetchChartData } from './clusterMetrics';
-import chartMeta from 'data/chartsComponents';
-import { druidQueries } from 'services/druid';
-import dayjs from 'dayjs';
-import useLocalStorage from 'hooks/useLocalStorage';
 import { useAlert } from 'contexts/AlertContextProvider';
 
 const ENDPOINTS = {
@@ -31,8 +26,7 @@ const ENDPOINTS = {
     READ_CONNECTORS: '/config/v2/connectors/read',
     DATASET_EXISTS: '/api/dataset/exists',
     DATASET_EXPORT: '/config/v2/datasets/export',
-    DATASET_HEALTH: '/config/v2/datasets/health',
-    DRUID_DATASOURCE: '/config/druid/coordinator/v1/datasources?simple'
+    DATASET_HEALTH: '/config/v2/datasets/health'
 };
 
 export const endpoints = ENDPOINTS
@@ -405,12 +399,21 @@ export const useDatasetHealth = () =>
         },
     });
       
+// Older dataset-api versions reject include_metrics as an unknown request property (400). Remembered for the session so
+// later loads skip the probe.
+let listMetricsParamUnsupported = false;
+export const resetDatasetListApiProbe = () => { listMetricsParamUnsupported = false; };
+const rejectsIncludeMetrics = (error: unknown) =>
+    _.get(error, ['response', 'status']) === 400 &&
+    _.get(error, ['response', 'data', 'error', 'code']) === 'DATASET_LIST_INPUT_INVALID' &&
+    _.includes(_.get(error, ['response', 'data', 'error', 'message'], ''), 'additionalProperties');
+
 export const fetchDatasetList = async ({ includeMetrics = true }: { includeMetrics?: boolean } = {}): Promise<{ datasets: Dataset[], metricsIncluded: boolean }> => {
     const listRequest = (withMetrics: boolean) => generateRequestBody({
         request: withMetrics ? { filters: { status: [] } } : { filters: { status: [] }, include_metrics: false },
         apiId: 'api.datasets.list'
     });
-    if (includeMetrics) {
+    if (includeMetrics || listMetricsParamUnsupported) {
         const datasets = await http.post(`${ENDPOINTS.LIST_DATASET}`, listRequest(true)).then(transformResponse);
         return { datasets: datasets?.data || [], metricsIncluded: true };
     }
@@ -418,17 +421,18 @@ export const fetchDatasetList = async ({ includeMetrics = true }: { includeMetri
         const datasets = await http.post(`${ENDPOINTS.LIST_DATASET}`, listRequest(false)).then(transformResponse);
         return { datasets: datasets?.data || [], metricsIncluded: false };
     } catch (error) {
-        // Older dataset-api versions reject include_metrics with a 400; fall back to the full list.
-        if (_.get(error, ['response', 'status']) !== 400) throw error;
+        if (!rejectsIncludeMetrics(error)) throw error;
+        listMetricsParamUnsupported = true;
         const datasets = await http.post(`${ENDPOINTS.LIST_DATASET}`, listRequest(true)).then(transformResponse);
         return { datasets: datasets?.data || [], metricsIncluded: true };
     }
 };
 
-export type DatasetPageMetrics = Pick<Dataset, 'dataset_id' | 'health' | 'unhealthy_components' | 'metrics'> & { datasource_ref?: string | null };
+export type DatasetPageMetrics = Pick<Dataset, 'dataset_id' | 'health' | 'unhealthy_components' | 'metrics'> & { datasource_ref?: string | null; unavailable?: boolean };
 
 // The API's dataset_list_max_metrics_ids must be at least this.
 const METRICS_IDS_PER_REQUEST = 20;
+const PAGE_METRICS_STALE_TIME = 30000;
 
 export const fetchDatasetListMetrics = async (datasetIds: string[]): Promise<DatasetPageMetrics[]> => {
     const batches = _.chunk(datasetIds, METRICS_IDS_PER_REQUEST);
@@ -441,10 +445,10 @@ export const fetchDatasetListMetrics = async (datasetIds: string[]): Promise<Dat
     }));
     const failed = responses.filter((response): response is PromiseRejectedResult => response.status === 'rejected');
     if (failed.length === responses.length) throw failed[0]?.reason;
-    // A failed batch only affects its own datasets, which show as unavailable.
+    // A failed batch only affects its own datasets, which are marked unavailable.
     return _.flatMap(responses, (response, index) => response.status === 'fulfilled'
         ? (response.value?.data || [])
-        : batches[index].map((dataset_id) => ({ dataset_id, health: null, unhealthy_components: [], metrics: null })));
+        : batches[index].map((dataset_id) => ({ dataset_id, health: null, unhealthy_components: [], metrics: null, unavailable: true })));
 };
 
 export const useDatasetListMetrics = (datasetIds: string[], enabled: boolean) =>
@@ -452,7 +456,7 @@ export const useDatasetListMetrics = (datasetIds: string[], enabled: boolean) =>
         queryKey: ['datasetListMetrics', datasetIds],
         queryFn: () => fetchDatasetListMetrics(datasetIds),
         enabled: enabled && datasetIds.length > 0,
-        staleTime: 30000,
+        staleTime: PAGE_METRICS_STALE_TIME,
         gcTime: metricsStaleTime * 5,
         refetchInterval: metricsStaleTime
     });
@@ -460,11 +464,11 @@ export const useDatasetListMetrics = (datasetIds: string[], enabled: boolean) =>
 export const mergeDatasetMetrics = (datasets: Dataset[], metrics: DatasetPageMetrics[] | undefined): Dataset[] => {
     if (!metrics) return datasets;
     const byIdAndRef = _.keyBy(metrics, (row) => `${row.dataset_id}|${row.datasource_ref ?? ''}`);
-    // The API returns one row per primary datasource; a row whose datasource_ref does not match (e.g. a card built
-    // from a draft) takes the first row for its dataset.
+    // A card without a datasource_ref (e.g. one just built from a draft) takes the first row for its dataset; a card whose
+    // datasource_ref has no row keeps no metrics rather than showing another datasource's.
     const firstById = _.mapValues(_.groupBy(metrics, 'dataset_id'), (rows) => rows[0]);
     return datasets.map((dataset) => {
-        const row = byIdAndRef[`${dataset.dataset_id}|${dataset.datasource_ref ?? ''}`] || firstById[dataset.dataset_id];
+        const row = byIdAndRef[`${dataset.dataset_id}|${dataset.datasource_ref ?? ''}`] || (dataset.datasource_ref ? undefined : firstById[dataset.dataset_id]);
         if (!row) return dataset;
         return { ...dataset, health: row.health ?? null, unhealthy_components: row.unhealthy_components ?? [], metrics: row.metrics ?? null };
     });
@@ -552,140 +556,6 @@ export const filterDatasets = (
     }
     return { isIngestionFilled, isProcessingFilled, isStorageFilled, progress, isConnectorFilled };
   }
-
-  export function useQueryWithLocalStorageFallback<T>(
-    key: string[], 
-    queryFn: () => Promise<T>, 
-    defaultValue: T
-  ) {
-    const [storedValue, setStoredValue] = useLocalStorage(key.join('-'), defaultValue);
-  
-    return useQuery<T, Error>({
-      queryKey: key,
-      queryFn: async () => {
-        try {
-          const data = await queryFn();
-          
-          if (_.isArray(data) && data[1] === 'error') {
-            return storedValue;
-          }
-
-          if (_.isPlainObject(data) && _.isEmpty(data)) {
-            return storedValue;
-          }
-          
-          setStoredValue(data);
-          return data;
-        } catch (error) {
-          console.error('API call failed, using stored value', error);
-          return storedValue;
-        }
-      },
-      staleTime: metricsStaleTime,
-      refetchOnWindowFocus: false,
-      refetchOnMount: true,
-      gcTime: metricsStaleTime * 5,
-      placeholderData: storedValue
-    });
-  }
-
-export const useTotalEvents = (datasetId: string, isMasterDataset: boolean) => {
-    const dateFormat = 'YYYY-MM-DDT00:00:00+05:30';
-    const startDate = '2000-01-01';
-    const endDate = dayjs().format(dateFormat);
-  
-    return useQueryWithLocalStorageFallback(
-      ['totalEvents', datasetId],
-      () => fetchChartData({
-        ..._.get(chartMeta, 'total_events_processed.query'),
-        body: druidQueries.total_events_processed({
-          datasetId,
-          intervals: `${startDate}/${endDate}`,
-          master: isMasterDataset
-        })
-      } as any),
-      []
-    );
-
-  };
-  
-  export const useTotalEventsToday = (datasetId: string, isMasterDataset: boolean) => {
-    const dateFormat = 'YYYY-MM-DDT00:00:00+05:30';
-    const startDate = dayjs().format(dateFormat);
-    const endDate = dayjs().add(1, 'day').format(dateFormat);
-  
-    return useQueryWithLocalStorageFallback(
-      ['totalEventsToday', datasetId],
-      () => fetchChartData({ 
-        ..._.get(chartMeta, 'total_events_processed.query'), 
-        body: druidQueries.total_events_processed({
-          datasetId: datasetId,
-          intervals: `${startDate}/${endDate}`,
-          master: isMasterDataset
-        })
-      } as any),
-      []
-    );
-
-  };
-  
-  export const useTotalEventsYesterday = (datasetId: string, isMasterDataset: boolean) => {
-    const dateFormat = 'YYYY-MM-DDT00:00:00+05:30';
-    const startDate = dayjs().subtract(1, 'day').format(dateFormat);
-    const endDate = dayjs().format(dateFormat);
-  
-    return useQueryWithLocalStorageFallback(
-      ['totalEventsYesterday', datasetId],
-      () => fetchChartData({ 
-        ..._.get(chartMeta, 'total_events_processed.query'), 
-        body: druidQueries.total_events_processed({
-          datasetId: datasetId,
-          intervals: `${startDate}/${endDate}`,
-          master: isMasterDataset
-        })
-      } as any),
-      []
-    );
-
-  };
-  
-  export const useEventsFailedToday = (datasetId: string, isMasterDataset: boolean) => {
-    return useQueryWithLocalStorageFallback(
-      ['eventsFailedToday', datasetId],
-      () => fetchChartData({
-        ...(isMasterDataset 
-          ? _.get(chartMeta, 'failed_events_summary_master_datasets.query')
-          : _.get(chartMeta, 'failed_events_summary.query')),
-        time: dayjs().endOf('day').unix(),
-        dataset: datasetId,
-        master: isMasterDataset,
-      } as any),
-      [0]
-    );
-  };
-
-export const useDruidDatasource = () => {
-    return useQueryWithLocalStorageFallback(
-        ['druidDatasource'],
-        async () => {
-            try {
-                const response = await http.get(ENDPOINTS.DRUID_DATASOURCE);
-                if (!_.isArray(response.data)) return {};
-
-                return response.data.reduce((acc: Record<string, number>, datasource: any) => {
-                    const dataset_id = datasource.name.replace(/_events$/, '');
-                    const size = datasource.properties?.segments?.replicatedSize || 0;
-                    acc[dataset_id] = size;
-                    return acc;
-                }, {});
-            } catch (error) {
-                console.error('Error fetching druid datasource:', error);
-                return {};
-            }
-        },
-        {}
-    );
-}
 
 export const getAllFields = async (datasetId: string, status: string = DatasetStatus.Draft) => {
     return http.get(`/api/web-console/generate-fields/${datasetId}?status=${status}`)

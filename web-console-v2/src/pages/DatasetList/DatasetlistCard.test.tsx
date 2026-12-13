@@ -95,11 +95,6 @@ describe('DatasetlistCard metrics states', () => {
     expect(screen.queryByTestId('metric-loading')).not.toBeInTheDocument();
   });
 
-  it('falls back to current_health when the list has no health field', () => {
-    renderCard({ health: undefined, current_health: 'UnHealthy' });
-    expect(screen.getByText('UnHealthy')).toBeInTheDocument();
-  });
-
   it('shows placeholders while the page metrics are loading', () => {
     renderCard({ health: null, metrics: null }, 'loading');
     expect(screen.getByTestId('health-loading')).toBeInTheDocument();

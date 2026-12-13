@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { queryClient } from 'queryClient';
 import _ from 'lodash';
 import NearMeOutlinedIcon from '@mui/icons-material/NearMeOutlined';
 import PostAddIcon from '@mui/icons-material/PostAdd';
@@ -37,7 +38,7 @@ interface Action {
   type: string;
 }
 
-const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
+const PAGE_SIZE_OPTIONS = [5, 10, 20];
 const DEFAULT_PAGE_SIZE = 20;
 const METRICS_STATUSES = ['Live', 'Retired', 'Purged'];
 
@@ -137,17 +138,6 @@ const DatasetList: React.FC = () => {
   const handleSortChange = (value: string) => {
     setSortCriteria(value);
     setPage(0);
-    if (value === 'last_updated_on') {
-      const sortedDatasets = [...datasets].sort((a, b) => {
-        const dateA = new Date(a.updated_date).getTime();
-        const dateB = new Date(b.updated_date).getTime();
-        return dateB - dateA;
-      });
-      setFilteredDatasets(sortedDatasets);
-    } else {
-      setFilteredDatasets(datasets);
-    }
-
   };
 
   const updateFilteredDatasets = useCallback(
@@ -236,6 +226,9 @@ const DatasetList: React.FC = () => {
 
   const lastPage = Math.max(0, Math.ceil(filteredDatasets.length / pageSize) - 1);
   const currentPage = Math.min(page, lastPage);
+  useEffect(() => {
+    if (page > lastPage) setPage(lastPage);
+  }, [page, lastPage]);
   const pageDatasets = useMemo(
     () => filteredDatasets.slice(currentPage * pageSize, (currentPage + 1) * pageSize),
     [filteredDatasets, currentPage, pageSize],
@@ -251,9 +244,11 @@ const DatasetList: React.FC = () => {
     refetch: refetchPageMetrics,
   } = useDatasetListMetrics(pageMetricIds, !metricsIncluded);
   const displayedDatasets = metricsIncluded ? pageDatasets : mergeDatasetMetrics(pageDatasets, pageMetrics);
+  const unavailableIds = useMemo(() => new Set(_.map(_.filter(pageMetrics, 'unavailable'), 'dataset_id')), [pageMetrics]);
+  const showMetricsWarning = !metricsIncluded && ((pageMetricsError && !pageMetrics) || unavailableIds.size > 0);
   const getMetricsState = (dataset: Dataset): MetricsState => {
     if (metricsIncluded || !METRICS_STATUSES.includes(dataset.status)) return 'ready';
-    if (pageMetricsError && !pageMetrics) return 'unavailable';
+    if ((pageMetricsError && !pageMetrics) || unavailableIds.has(dataset.dataset_id)) return 'unavailable';
     if (pageMetricsPending) return 'loading';
     return 'ready';
   };
@@ -364,6 +359,7 @@ const DatasetList: React.FC = () => {
         { payload },
         {
           onSuccess: async () => {
+            queryClient.invalidateQueries({ queryKey: ['datasetListMetrics'] });
             showAlertMessage(dataset.name, 'success', actionType);
             const { datasets, metricsIncluded } = await fetchDatasetList({ includeMetrics: false });
             setMetricsIncluded(metricsIncluded);
@@ -460,7 +456,7 @@ const DatasetList: React.FC = () => {
       );
     return (
       <>
-        {pageMetricsError && !pageMetrics && !metricsIncluded && (
+        {showMetricsWarning && (
           <Alert
             severity="warning"
             sx={{ mb: 1 }}

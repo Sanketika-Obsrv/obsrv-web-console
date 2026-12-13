@@ -57,7 +57,6 @@ export interface Dataset {
     }
   };
   connector?: string;
-  current_health?: string;
   datasource_ref?: string | null;
   health?: string | null;
   unhealthy_components?: string[];

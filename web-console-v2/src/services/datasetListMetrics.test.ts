@@ -6,6 +6,7 @@ import {
   fetchDatasetList,
   fetchDatasetListMetrics,
   mergeDatasetMetrics,
+  resetDatasetListApiProbe,
   useDatasetListMetrics,
 } from './dataset';
 import { Dataset } from 'types/dataset';
@@ -67,7 +68,7 @@ describe('mergeDatasetMetrics', () => {
     ]);
   });
 
-  it('falls back to the dataset id when the datasource does not match', () => {
+  it('gives a card without a datasource_ref the first row for its dataset', () => {
     const merged = mergeDatasetMetrics(
       [dataset({ datasource_ref: undefined })],
       [
@@ -78,12 +79,42 @@ describe('mergeDatasetMetrics', () => {
           unhealthy_components: ['kafka'],
           metrics: null,
         },
+        {
+          dataset_id: 'orders',
+          datasource_ref: 'orders_druid',
+          health: 'Healthy',
+          unhealthy_components: [],
+          metrics: null,
+        },
       ],
     );
     expect(merged[0]).toMatchObject({
       health: 'UnHealthy',
       unhealthy_components: ['kafka'],
     });
+  });
+
+  it("does not give a card another datasource's metrics when its own datasource_ref has no row", () => {
+    const card = dataset({ datasource_ref: 'orders_rollup' });
+    const merged = mergeDatasetMetrics(
+      [card],
+      [
+        {
+          dataset_id: 'orders',
+          datasource_ref: 'orders.1_day',
+          health: 'Healthy',
+          unhealthy_components: [],
+          metrics: {
+            total_events: 5,
+            events_today: 0,
+            events_yesterday: 0,
+            failed_today: 0,
+            storage_size_bytes: 100,
+          },
+        },
+      ],
+    );
+    expect(merged[0]).toBe(card);
   });
 
   it('leaves rows without metrics unchanged, and returns the input when metrics are not loaded yet', () => {
@@ -94,8 +125,24 @@ describe('mergeDatasetMetrics', () => {
   });
 });
 
+const includeMetricsRejected = {
+  response: {
+    status: 400,
+    data: {
+      error: {
+        code: 'DATASET_LIST_INPUT_INVALID',
+        message:
+          '#/properties/request/additionalProperties must NOT have additional properties',
+      },
+    },
+  },
+};
+
 describe('dataset list service', () => {
-  beforeEach(() => post.mockReset());
+  beforeEach(() => {
+    post.mockReset();
+    resetDatasetListApiProbe();
+  });
 
   it('asks for the list without metrics when includeMetrics is false, and makes no per-dataset health calls', async () => {
     post.mockReturnValueOnce(
@@ -112,12 +159,40 @@ describe('dataset list service', () => {
   });
 
   it('falls back to the full list when an older API rejects include_metrics with a 400', async () => {
-    post.mockReturnValueOnce(Promise.reject({ response: { status: 400 } }));
+    post.mockReturnValueOnce(Promise.reject(includeMetricsRejected));
     post.mockReturnValueOnce(okResponse([dataset({ health: 'Healthy' })]));
     const response = await fetchDatasetList({ includeMetrics: false });
     expect(post).toHaveBeenCalledTimes(2);
     expect(post.mock.calls[1][1].request).not.toHaveProperty('include_metrics');
     expect(response).toMatchObject({ metricsIncluded: true });
+  });
+
+  it('stops asking for the list without metrics once an older API has rejected it', async () => {
+    post.mockReturnValueOnce(Promise.reject(includeMetricsRejected));
+    post.mockReturnValue(okResponse([]));
+    await fetchDatasetList({ includeMetrics: false });
+    await fetchDatasetList({ includeMetrics: false });
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(post.mock.calls[2][1].request).not.toHaveProperty('include_metrics');
+  });
+
+  it('does not fall back for other 400 errors', async () => {
+    const otherBadRequest = {
+      response: {
+        status: 400,
+        data: {
+          error: {
+            code: 'DATASET_LIST_INPUT_INVALID',
+            message: 'Status filter array length exceeds the allowed limit',
+          },
+        },
+      },
+    };
+    post.mockReturnValueOnce(Promise.reject(otherBadRequest));
+    await expect(fetchDatasetList({ includeMetrics: false })).rejects.toEqual(
+      otherBadRequest,
+    );
+    expect(post).toHaveBeenCalledTimes(1);
   });
 
   it('does not retry for errors other than 400', async () => {
@@ -174,6 +249,7 @@ describe('dataset list service', () => {
       health: null,
       unhealthy_components: [],
       metrics: null,
+      unavailable: true,
     });
     expect(rows[24]).toMatchObject({ dataset_id: 'ds-24', health: 'Healthy' });
   });
@@ -191,7 +267,12 @@ describe('useDatasetListMetrics', () => {
   const appClient = () =>
     new QueryClient({
       defaultOptions: {
-        queries: { gcTime: 0, retry: false, refetchOnWindowFocus: false },
+        queries: {
+          refetchOnWindowFocus: false,
+          refetchOnMount: 'always',
+          gcTime: 0,
+          retry: false,
+        },
       },
     });
   const withClient = (client: QueryClient) =>
@@ -213,24 +294,35 @@ describe('useDatasetListMetrics', () => {
     expect(post).not.toHaveBeenCalled();
   });
 
-  it("keeps a page's metrics when the user comes back to it within the stale time", async () => {
-    post.mockImplementation(() => okResponse([{ dataset_id: 'orders' }]));
-    const client = appClient();
-    const first = renderHook(() => useDatasetListMetrics(['orders'], true), {
-      wrapper: withClient(client),
-    });
-    await waitFor(() =>
-      expect(first.result.current.data).toEqual([{ dataset_id: 'orders' }]),
+  it("keeps a page's metrics when the user goes to another page and back within the stale time", async () => {
+    post.mockImplementation(
+      (_url: string, body: { request: { dataset_ids: string[] } }) =>
+        okResponse(
+          body.request.dataset_ids.map((id: string) => ({ dataset_id: id })),
+        ),
     );
-    first.unmount();
+    const client = appClient();
+    const { result, rerender } = renderHook(
+      ({ ids }) => useDatasetListMetrics(ids, true),
+      {
+        wrapper: withClient(client),
+        initialProps: { ids: ['a'] },
+      },
+    );
+    await waitFor(() =>
+      expect(result.current.data).toEqual([{ dataset_id: 'a' }]),
+    );
+    rerender({ ids: ['b'] });
+    await waitFor(() =>
+      expect(result.current.data).toEqual([{ dataset_id: 'b' }]),
+    );
     await new Promise((resolve) => setTimeout(resolve, 20));
 
-    const second = renderHook(() => useDatasetListMetrics(['orders'], true), {
-      wrapper: withClient(client),
-    });
+    rerender({ ids: ['a'] });
 
-    expect(second.result.current.data).toEqual([{ dataset_id: 'orders' }]);
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(result.current.data).toEqual([{ dataset_id: 'a' }]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(post).toHaveBeenCalledTimes(2);
   });
 
   it('requests again when the page ids change', async () => {

@@ -273,13 +273,15 @@ describe('DatasetList pagination with per-page metrics', () => {
     },
   );
 
-  it('shows the chosen number of datasets per page and requests metrics for those only', async () => {
+  it('shows the chosen number of datasets per page from the first page and requests metrics for those only', async () => {
     mockFetchDatasetList.mockResolvedValue({
       datasets: liveDatasets,
       metricsIncluded: false,
     });
     render(<DatasetList />);
     await waitFor(() => expect(screen.getByText('ds-19')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: /next page/i }));
+    await waitFor(() => expect(screen.getByText('ds-20')).toBeInTheDocument());
 
     fireEvent.mouseDown(screen.getByRole('combobox'));
     fireEvent.click(await screen.findByRole('option', { name: '5' }));
@@ -313,5 +315,47 @@ describe('DatasetList pagination with per-page metrics', () => {
 
     await waitFor(() => expect(screen.getByText('ds-00')).toBeInTheDocument());
     expect(screen.queryByText('ds-20')).not.toBeInTheDocument();
+  });
+
+  it('warns and offers a retry when some datasets on the page could not get metrics', async () => {
+    const refetch = jest.fn();
+    mockFetchDatasetList.mockResolvedValue({
+      datasets: liveDatasets.slice(0, 2),
+      metricsIncluded: false,
+    });
+    mockUseDatasetListMetrics.mockReturnValue({
+      data: [
+        {
+          dataset_id: 'ds-00',
+          health: 'Healthy',
+          unhealthy_components: [],
+          metrics: {
+            total_events: 77,
+            events_today: 0,
+            events_yesterday: 0,
+            failed_today: 0,
+            storage_size_bytes: 0,
+          },
+        },
+        {
+          dataset_id: 'ds-01',
+          health: null,
+          unhealthy_components: [],
+          metrics: null,
+          unavailable: true,
+        },
+      ],
+      isPending: false,
+      isError: false,
+      refetch,
+    });
+    render(<DatasetList />);
+
+    await waitFor(() => expect(screen.getByText('77')).toBeInTheDocument());
+    expect(
+      screen.getByText('Could not load health and metrics for this page.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(refetch).toHaveBeenCalled();
   });
 });

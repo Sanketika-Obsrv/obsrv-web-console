@@ -47,7 +47,7 @@ const DatasetlistCard: React.FC<DatasetlistCardProps> = ({
     const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
     const [selectedDataset, setSelectedDataset] = useState<string | null>(null);
     const datasetSize = dataset.metrics?.storage_size_bytes ?? null;
-    const currentHealth = dataset.health ?? dataset.current_health;
+    const currentHealth = dataset.health;
     const isInactive = INACTIVE_STATUSES.includes(dataset.status);
 
     const eventCounts = {
