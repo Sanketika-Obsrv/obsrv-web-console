@@ -4,6 +4,7 @@ import DatasetList from './DatasetList';
 
 const mockFetchDatasetList = jest.fn();
 const mockUseDatasetListMetrics = jest.fn();
+const mockShowAlert = jest.fn();
 
 jest.mock('theme', () => ({
   theme: jest.requireActual('@mui/material/styles').createTheme(),
@@ -56,7 +57,7 @@ jest.mock('react-intl', () => ({
   FormattedMessage: ({ id }: { id: string }) => <span>{id}</span>,
 }));
 jest.mock('../../contexts/AlertContextProvider', () => ({
-  useAlert: () => ({ showAlert: jest.fn() }),
+  useAlert: () => ({ showAlert: mockShowAlert }),
 }));
 jest.mock('services/dataset', () => {
   const actual = jest.requireActual('services/dataset');
@@ -357,5 +358,28 @@ describe('DatasetList pagination with per-page metrics', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(refetch).toHaveBeenCalled();
+  });
+
+  it('clears the loader and shows an error when the list cannot be reloaded after an action', async () => {
+    mockFetchDatasetList
+      .mockResolvedValueOnce({
+        datasets: liveDatasets.slice(0, 1),
+        metricsIncluded: false,
+      })
+      .mockRejectedValueOnce(new Error('list failed'));
+    render(<DatasetList />);
+    await waitFor(() => expect(screen.getByText('ds-00')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId('MoreVertIcon'));
+    fireEvent.click(await screen.findByText('Retire'));
+
+    await waitFor(() =>
+      expect(mockShowAlert).toHaveBeenCalledWith(
+        'Could not refresh the dataset list. Please reload the page.',
+        'error',
+      ),
+    );
+    expect(screen.queryByText('Loading')).not.toBeInTheDocument();
+    expect(screen.getByText('ds-00')).toBeInTheDocument();
   });
 });

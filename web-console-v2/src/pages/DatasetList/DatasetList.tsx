@@ -361,10 +361,15 @@ const DatasetList: React.FC = () => {
           onSuccess: async () => {
             queryClient.invalidateQueries({ queryKey: ['datasetListMetrics'] });
             showAlertMessage(dataset.name, 'success', actionType);
-            const { datasets, metricsIncluded } = await fetchDatasetList({ includeMetrics: false });
-            setMetricsIncluded(metricsIncluded);
-            setDatasets(datasets);
-            setLoading(false);
+            try {
+              const { datasets, metricsIncluded } = await fetchDatasetList({ includeMetrics: false });
+              setMetricsIncluded(metricsIncluded);
+              setDatasets(datasets);
+            } catch (reloadError) {
+              showAlert('Could not refresh the dataset list. Please reload the page.', 'error');
+            } finally {
+              setLoading(false);
+            }
           },
           onError: (error) => {
             showAlertMessage(dataset.name, 'error', actionType);

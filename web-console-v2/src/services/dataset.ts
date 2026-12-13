@@ -461,6 +461,8 @@ export const useDatasetListMetrics = (datasetIds: string[], enabled: boolean) =>
         refetchInterval: metricsStaleTime
     });
 
+const METRICS_ROW_STATUSES = ['Live', 'Retired', 'Purged'];
+
 export const mergeDatasetMetrics = (datasets: Dataset[], metrics: DatasetPageMetrics[] | undefined): Dataset[] => {
     if (!metrics) return datasets;
     const byIdAndRef = _.keyBy(metrics, (row) => `${row.dataset_id}|${row.datasource_ref ?? ''}`);
@@ -468,6 +470,8 @@ export const mergeDatasetMetrics = (datasets: Dataset[], metrics: DatasetPageMet
     // datasource_ref has no row keeps no metrics rather than showing another datasource's.
     const firstById = _.mapValues(_.groupBy(metrics, 'dataset_id'), (rows) => rows[0]);
     return datasets.map((dataset) => {
+        // Drafts share their Live dataset's id but have no metrics of their own.
+        if (!METRICS_ROW_STATUSES.includes(dataset.status)) return dataset;
         const row = byIdAndRef[`${dataset.dataset_id}|${dataset.datasource_ref ?? ''}`] || (dataset.datasource_ref ? undefined : firstById[dataset.dataset_id]);
         if (!row) return dataset;
         return { ...dataset, health: row.health ?? null, unhealthy_components: row.unhealthy_components ?? [], metrics: row.metrics ?? null };

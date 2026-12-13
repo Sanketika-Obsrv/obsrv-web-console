@@ -117,6 +117,36 @@ describe('mergeDatasetMetrics', () => {
     expect(merged[0]).toBe(card);
   });
 
+  it('does not give a Draft or ReadyToPublish card the metrics of its Live dataset', () => {
+    const live = dataset({ datasource_ref: 'orders.1_day' });
+    const draft = dataset({ status: 'Draft' });
+    const readyToPublish = dataset({ status: 'ReadyToPublish' });
+    const merged = mergeDatasetMetrics(
+      [draft, live, readyToPublish],
+      [
+        {
+          dataset_id: 'orders',
+          datasource_ref: 'orders.1_day',
+          health: 'Healthy',
+          unhealthy_components: [],
+          metrics: {
+            total_events: 5,
+            events_today: 0,
+            events_yesterday: 0,
+            failed_today: 0,
+            storage_size_bytes: 100,
+          },
+        },
+      ],
+    );
+    expect(merged[0]).toBe(draft);
+    expect(merged[2]).toBe(readyToPublish);
+    expect(merged[1]).toMatchObject({
+      health: 'Healthy',
+      metrics: { total_events: 5 },
+    });
+  });
+
   it('leaves rows without metrics unchanged, and returns the input when metrics are not loaded yet', () => {
     const draft = dataset({ dataset_id: 'draft-1', status: 'Draft' });
     expect(mergeDatasetMetrics([draft], [])[0]).toBe(draft);
