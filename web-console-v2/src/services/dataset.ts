@@ -432,7 +432,6 @@ export type DatasetPageMetrics = Pick<Dataset, 'dataset_id' | 'health' | 'unheal
 
 // The API's dataset_list_max_metrics_ids must be at least this.
 const METRICS_IDS_PER_REQUEST = 20;
-const PAGE_METRICS_STALE_TIME = 30000;
 
 export const fetchDatasetListMetrics = async (datasetIds: string[]): Promise<DatasetPageMetrics[]> => {
     const batches = _.chunk(datasetIds, METRICS_IDS_PER_REQUEST);
@@ -456,7 +455,7 @@ export const useDatasetListMetrics = (datasetIds: string[], enabled: boolean) =>
         queryKey: ['datasetListMetrics', datasetIds],
         queryFn: () => fetchDatasetListMetrics(datasetIds),
         enabled: enabled && datasetIds.length > 0,
-        staleTime: PAGE_METRICS_STALE_TIME,
+        staleTime: metricsStaleTime,
         gcTime: metricsStaleTime * 5,
         refetchInterval: metricsStaleTime
     });
