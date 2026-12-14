@@ -3,6 +3,7 @@ import _ from 'lodash';
 import endpoints from '../../constants/Endpoints';
 import prettyMilliseconds from 'pretty-ms';
 import dayjs from 'dayjs';
+import { apiFailureRatioQuery, formatFailurePercent, parseApiHealth } from '../apiHealth';
 
 const payloadStartOfDay = (payload: any) => {
   const clonedPayload = _.cloneDeep(payload);
@@ -176,20 +177,11 @@ export default {
       headers: {},
       body: {},
       params: {
-        query: promql.api_failure_percentage.query,
+        query: apiFailureRatioQuery('data-in|data-out'),
       },
-      parse: (response: any) => {
-        const value = _.get(response, 'data.result[0].value[1]') || 0;
-        if (value === 0) return ['Healthy'];
-        if (value > 1) return ['Unhealthy'];
-        if (value > 0.1 && value <= 1) return ['Healthy'];
-        return ['Healthy'];
-      },
+      parse: parseApiHealth,
       error() {
-        return ['Unhealthy'];
-      },
-      context: (payload: any) => {
-        return payloadStartOfDay(payload);
+        return ['UnHealthy', 'error'];
       },
     },
   },
@@ -248,17 +240,11 @@ export default {
       headers: {},
       body: {},
       params: {
-        query: promql.api_failure_percentage.query,
+        query: apiFailureRatioQuery('data-in|data-out'),
       },
-      parse: (response: any) => {
-        const value = _.get(response, 'data.result[0].value[1]') || 0;
-        return `${_.floor(value, 0)}%`;
-      },
+      parse: formatFailurePercent,
       error() {
         return ['0%'];
-      },
-      context: (payload: any) => {
-        return payloadStartOfDay(payload);
       },
     },
   },

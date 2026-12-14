@@ -203,7 +203,7 @@ export const metricsMetadata = [
     id: "api",
     primaryLabel: "API",
     secondaryLabel: "Metrics",
-    description: "This page shows the metrics of http requests. Here you'll find real-time data on our API performance, including the number of requests received, the average response time, failed api calls etc. With this information, you can easily track how your API is performing, identify any bottlenecks or issues, and make data-driven decisions to optimize your API's performance",
+    description: "Health, response time and failures of the Data In and Data Out APIs. Health uses the last 15 minutes.",
     icon: DotChartOutlined,
     menuIcon: ApiOutlined,
     color: 'main',
@@ -230,7 +230,7 @@ export const metricsMetadata = [
             metadata: [
               {
                 id: "apiHealth",
-                description: "Shows the Http Requests Health. If the API failure percentage is above 1%, then it's Unhealthy",
+                description: "Shows the API health over the last 15 minutes: green when no API calls fail, orange when up to 5% fail, red when more than 5% fail.",
                 chart: (<MetricsCard label="API health" query={_.get(chartMeta, 'api_health_data_in.query')} />)
               },
               {
@@ -245,8 +245,8 @@ export const metricsMetadata = [
               },
               {
                 id: "apiFailurePercentage",
-                description: "Shows the api failure percentage for today",
-                chart: <MetricsCard label="API Failure Percentage" query={_.get(chartMeta, 'api_failure_percent_data_in.query')} suffix="%" />
+                description: "Shows the % of API calls that failed in the last 15 minutes",
+                chart: <MetricsCard label="API Failure % (last 15 min)" query={_.get(chartMeta, 'api_failure_percent_data_in.query')} suffix="%" />
               },
               {
                 id: "apiFiftyPercentile",
@@ -314,7 +314,7 @@ export const metricsMetadata = [
             metadata: [
               {
                 id: "apiHealth",
-                description: "Shows the Http Requests Health. If the API failure percentage is above 1%, then it's Unhealthy",
+                description: "Shows the API health over the last 15 minutes: green when no API calls fail, orange when up to 5% fail, red when more than 5% fail.",
                 chart: <MetricsCard label="API Health" query={_.get(chartMeta, 'api_health_data_out.query')} />
               },
               {
@@ -329,8 +329,8 @@ export const metricsMetadata = [
               },
               {
                 id: "apiFailurePercentage",
-                description: "Shows the api failure percentage for today",
-                chart: <MetricsCard label="API Failure Percentage" query={_.get(chartMeta, 'api_failure_percent_data_out.query')} suffix="%" />
+                description: "Shows the % of API calls that failed in the last 15 minutes",
+                chart: <MetricsCard label="API Failure % (last 15 min)" query={_.get(chartMeta, 'api_failure_percent_data_out.query')} suffix="%" />
               },
               {
                 id: "apiFiftyPercentile",

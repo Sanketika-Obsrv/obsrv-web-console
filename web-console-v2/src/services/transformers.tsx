@@ -80,7 +80,10 @@ export const checkHealthStatus = (healthChecks: any) => {
     return _.toLower(label) === "healthy"
   });
 
-  return allChecksPassed ? ["Healthy", "success"] : ["Unhealthy", "error"];
+  if (!allChecksPassed) return ["Unhealthy", "error"];
+  // Some calls failed but none of the APIs is unhealthy: show the badge in orange.
+  if (_.some(healthChecks, (check) => _.get(check, 1) === "warning")) return ["Healthy", "warning"];
+  return ["Healthy", "success"];
 }
 
 
