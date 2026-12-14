@@ -15,7 +15,7 @@ Datasets created through the API or imported often have a top-level `required` l
 ## Decision
 
 - `omitSuggestions` keeps lists as lists, item by item.
-- On Schema page save, the properties from the table are merged with the saved ones: keywords the table doesn't edit are carried over, and `required` lists are kept minus fields deleted on the page. If a field's type was changed on the page, type-specific keywords (`enum`, `format`, `items`, ...) are not carried over.
+- On Schema page save, the properties from the table are merged with the saved ones: keywords the table doesn't edit are carried over, and `required` lists are kept minus fields deleted on the page. Top-level keywords the page doesn't edit (`title`, `description`, `definitions`, `$id`, ...) are carried over too. If a field's type was changed on the page, type-specific keywords (`enum`, `format`, `items`, ...) are not carried over.
 - A field is a timestamp option if either `data_type` or `format` is a date type.
 
 ## Consequences

@@ -513,6 +513,22 @@ export const keepSchemaKeywords = (properties: Record<string, any>, savedPropert
 export const keptRequired = (required: unknown, properties: Record<string, any> = {}): string[] =>
     Array.isArray(required) ? required.filter((field) => _.has(properties, field)) : [];
 
+// Keeps the saved schema's other top-level keywords (title, definitions, $id, ...); required is recomputed so it wins.
+export const savedDataSchema = (
+  savedSchema: Record<string, unknown> = {},
+  properties: Record<string, unknown>,
+  additionalProperties: boolean,
+): Record<string, unknown> => {
+  const required = keptRequired(savedSchema.required, properties);
+  return {
+    ..._.omit(savedSchema, ['properties', 'required']),
+    type: 'object',
+    properties,
+    ...(required.length ? { required } : {}),
+    additionalProperties,
+  };
+};
+
 export const formatSchemaItem = (key: string, item: any): any => {
     const schemaType = item.type || 'string';
     const dataType = item.data_type || 'string';

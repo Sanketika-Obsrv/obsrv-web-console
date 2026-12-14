@@ -4,6 +4,7 @@ import {
   keepSchemaKeywords,
   keptRequired,
   pickDenormFieldPaths,
+  savedDataSchema,
   unflattenObject,
 } from './json-schema';
 
@@ -207,5 +208,50 @@ describe('isTimestampField (Storage page timestamp key options)', () => {
       false,
     );
     expect(isTimestampField({ type: 'string', format: 'uuid' })).toBe(false);
+  });
+});
+
+describe('savedDataSchema', () => {
+  const saved = {
+    $schema: 'https://json-schema.org/draft/2020-12/schema',
+    $id: 'https://example.com/orders.json',
+    title: 'Orders',
+    description: 'Order events',
+    definitions: { money: { type: 'number' } },
+    type: 'object',
+    properties: { id: { type: 'string' }, old: { type: 'string' } },
+    required: ['id', 'old'],
+    additionalProperties: false,
+  };
+  const properties = {
+    id: { type: 'string' },
+    amount: { $ref: '#/definitions/money' },
+  };
+
+  it('keeps top-level keywords the table does not edit', () => {
+    const schema = savedDataSchema(saved, properties, true);
+    expect(schema).toMatchObject({
+      $schema: saved.$schema,
+      $id: saved.$id,
+      title: 'Orders',
+      description: 'Order events',
+      definitions: saved.definitions,
+    });
+  });
+
+  it('uses the edited properties and recomputes required', () => {
+    const schema = savedDataSchema(saved, properties, true);
+    expect(schema.properties).toEqual(properties);
+    expect(schema.required).toEqual(['id']);
+    expect(schema.additionalProperties).toBe(true);
+  });
+
+  it('drops required when none of its fields are left', () => {
+    const schema = savedDataSchema(
+      { ...saved, required: ['old'] },
+      properties,
+      true,
+    );
+    expect(schema).not.toHaveProperty('required');
   });
 });
