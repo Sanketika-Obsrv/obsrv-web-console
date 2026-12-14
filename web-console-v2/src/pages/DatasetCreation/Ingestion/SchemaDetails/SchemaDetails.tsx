@@ -38,7 +38,7 @@ import {
     getNesting,
     prepareFieldsFromJson,
     keepSchemaKeywords,
-    keptRequired
+    savedDataSchema
 } from '../../../../services/json-schema';
 import {
     resetSuggestionResolve,
@@ -502,7 +502,7 @@ const SchemaDetails = (props: { showTableOnly?: boolean }) => {
     };
 
     const handleButtonClick = (id: string) => {
-        const { properties, $schema, ...rest } = fetchDatasetById.data.data_schema;
+        const { properties, $schema } = fetchDatasetById.data.data_schema;
         if (id === 'btn1') {
             if (jsonSchema && flattenedData) {
                 const data = _.get(
@@ -517,16 +517,9 @@ const SchemaDetails = (props: { showTableOnly?: boolean }) => {
             }
         } else {
             const propertiesObject = keepSchemaKeywords(objectTransformation(flattenedData), properties);
-            const required = keptRequired(rest.required, propertiesObject);
 
             const cleanedData = {
-                data_schema: {
-                    $schema,
-                    type: 'object',
-                    properties: propertiesObject,
-                    ...(required.length ? { required } : {}),
-                    additionalProperties: true
-                },
+                data_schema: savedDataSchema(fetchDatasetById.data.data_schema, propertiesObject, true),
                 dataset_id: datasetId
             };
 
