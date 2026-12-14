@@ -85,17 +85,11 @@ export default {
     "deep_storage_total": {
         "query": 'sum(s3_objects_size_sum_bytes)'
     },
-    "api_failure_percentage_data_out": {
-        "query": '((sum_over_time(sum by (job) (node_failed_api_calls{entity="data-out"})[$interval:30s]) / sum_over_time(sum by (job) (node_total_api_calls{entity="data-out"})[$interval:30s]))*100)'
-    },
     "api_failure_ratio_data_out": {
         "query": apiFailureRatioQuery('data-out')
     },
     "api_failure_ratio_data_in": {
         "query": apiFailureRatioQuery('data-in')
-    },
-    "api_failure_percentage_data_in": {
-        "query": '((sum_over_time(sum by (job) (node_failed_api_calls{entity="data-in"})[$interval:30s]) / sum_over_time(sum by (job) (node_total_api_calls{entity="data-in"})[$interval:30s]))*100)'
     },
     "backupCount": {
         "query": "velero_backup_total"
