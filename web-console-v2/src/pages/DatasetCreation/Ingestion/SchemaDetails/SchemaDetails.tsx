@@ -36,7 +36,9 @@ import {
     downloadJSONSchema,
     getFilteredData,
     getNesting,
-    prepareFieldsFromJson
+    prepareFieldsFromJson,
+    keepSchemaKeywords,
+    keptRequired
 } from '../../../../services/json-schema';
 import {
     resetSuggestionResolve,
@@ -514,13 +516,15 @@ const SchemaDetails = (props: { showTableOnly?: boolean }) => {
                 downloadJsonFile(data, 'json-schema');
             }
         } else {
-            const propertiesObject = objectTransformation(flattenedData);
+            const propertiesObject = keepSchemaKeywords(objectTransformation(flattenedData), properties);
+            const required = keptRequired(rest.required, propertiesObject);
 
             const cleanedData = {
                 data_schema: {
                     $schema,
                     type: 'object',
                     properties: propertiesObject,
+                    ...(required.length ? { required } : {}),
                     additionalProperties: true
                 },
                 dataset_id: datasetId

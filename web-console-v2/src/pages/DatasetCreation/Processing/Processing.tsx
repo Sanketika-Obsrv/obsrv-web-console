@@ -54,7 +54,8 @@ export const extractTransformationOptionsWithType = (schema: any, path: string[]
             
             if (!schema.properties[key].properties) {
                 const dataType =  _.get(schema, `properties[${key}][data_type]`)
-                options.push({field: currentPath, data_type: dataType});
+                const format = _.get(schema, `properties[${key}][format]`)
+                options.push({field: currentPath, data_type: dataType, format});
             }
 
             if (schema.properties[key].properties) {
