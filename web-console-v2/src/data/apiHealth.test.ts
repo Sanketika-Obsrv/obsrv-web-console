@@ -5,6 +5,7 @@ import {
   parseApiHealth,
 } from './apiHealth';
 import promql from './promql';
+import chartsV1Api from './chartsV1/api';
 
 const prom = (value?: string) => ({
   data: { result: value === undefined ? [] : [{ value: [0, value] }] },
@@ -42,5 +43,20 @@ describe('API failure % card', () => {
     expect(formatFailurePercent(prom('2.5641'))).toBe('2.56%');
     expect(formatFailurePercent(prom())).toBe('0.00%');
     expect(formatFailurePercent(prom('NaN'))).toBe('0.00%');
+  });
+});
+
+describe('API health rule has one copy', () => {
+  it('keeps no old API health entries or queries next to the live ones', () => {
+    expect(
+      Object.keys(chartsV1Api).filter((key) =>
+        /^api_(health|failure_percent)_data_/.test(key),
+      ),
+    ).toEqual([]);
+    expect(
+      Object.keys(promql).filter((key) =>
+        key.startsWith('api_failure_percentage_'),
+      ),
+    ).toEqual([]);
   });
 });
