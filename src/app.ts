@@ -9,21 +9,10 @@ import pgSession from 'connect-pg-simple';
 import { authProviderFactory } from './main/services/authProviderFactory';
 import path from 'path';
 import helmet from 'helmet';
+import { helmetOptions } from './main/helpers/securityHeaders';
 
 const app = express();
-app.use(helmet({
-  hsts: {
-    maxAge: 31536000, // 1 year in seconds
-    includeSubDomains: true,
-    preload: true
-  },
-  contentSecurityPolicy: {
-    directives: {
-      // Served over plain HTTP too; see docs/adr/0002-bundle-monaco.md.
-      upgradeInsecureRequests: null
-    }
-  }
-}));
+app.use(helmet(helmetOptions));
 app.use((request, response, next) => {
   response.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
   next();
