@@ -67,10 +67,7 @@ const ReUploadFiles = (props: any) => {
 
     const generateSchema = () => {
         const payload = Array.isArray(data) ? data : [data];
-        generateJsonSchemaMutate.mutate({
-            _data: {},
-            payload: { data: payload, config: { dataset: datasetId } }
-        });
+        generateJsonSchemaMutate.mutate({ payload: { data: payload, config: { dataset: datasetId } } });
     };
 
     const uploadFiles = async (files: any[]) => {
@@ -92,7 +89,6 @@ const ReUploadFiles = (props: any) => {
                             })
                         )
                     );
-                    console.log("### uploadData", uploadData, _.map(uploadData, 'filePath'))
                     const filePath = _.map(uploadData, 'filePath');
                     
                     setFilePaths(filePath);

@@ -10,8 +10,10 @@ const loadConfigResponse = async (fileUploadEnabled?: string) => {
 };
 
 describe('config:vars FILE_UPLOAD_ENABLED', () => {
+    const original = process.env.FILE_UPLOAD_ENABLED;
     afterAll(() => {
-        delete process.env.FILE_UPLOAD_ENABLED;
+        if (original === undefined) delete process.env.FILE_UPLOAD_ENABLED;
+        else process.env.FILE_UPLOAD_ENABLED = original;
     });
 
     it('is true when the env var is not set', async () => {
@@ -24,5 +26,10 @@ describe('config:vars FILE_UPLOAD_ENABLED', () => {
 
     it('is false when the env var is "false"', async () => {
         expect((await loadConfigResponse('false')).FILE_UPLOAD_ENABLED).toBe(false);
+    });
+
+    it('is false for "FALSE" and " false "', async () => {
+        expect((await loadConfigResponse('FALSE')).FILE_UPLOAD_ENABLED).toBe(false);
+        expect((await loadConfigResponse(' false ')).FILE_UPLOAD_ENABLED).toBe(false);
     });
 });

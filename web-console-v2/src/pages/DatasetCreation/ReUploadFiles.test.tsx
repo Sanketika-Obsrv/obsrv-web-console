@@ -89,7 +89,6 @@ describe('ReUploadFiles', () => {
 
     await waitFor(() => expect(mockGenerateSchema).toHaveBeenCalledTimes(1));
     expect(mockGenerateSchema).toHaveBeenCalledWith({
-      _data: {},
       payload: { data: [mockSampleEvent], config: { dataset: 'demo' } },
     });
     expect(mockUploadUrls).not.toHaveBeenCalled();

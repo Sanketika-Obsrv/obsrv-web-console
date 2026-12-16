@@ -14,7 +14,7 @@ export default {
             "BASE_URL": appConfig.BASE_URL,
             "OBSRV_NLQ_CONFIG": appConfig.OBSRV_NLQ_CONFIG,
             "STORAGE_TYPES": appConfig.STORAGE_TYPES,
-            "FILE_UPLOAD_ENABLED": appConfig.FILE_UPLOAD_ENABLED !== 'false',
+            "FILE_UPLOAD_ENABLED": appConfig.FILE_UPLOAD_ENABLED.trim().toLowerCase() !== 'false',
             "validationLimit": {
                 "datasetMaxLen": 100,
                 "datasetMinLen": 4,

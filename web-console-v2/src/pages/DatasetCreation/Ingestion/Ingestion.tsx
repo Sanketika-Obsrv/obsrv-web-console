@@ -281,10 +281,7 @@ const Ingestion = () => {
 
     const generateSchema = () => {
         const payload = _.isArray(data) ? data : [data];
-        generateJsonSchemaMutate({
-            _data: {},
-            payload: { data: payload, config: { dataset: datasetId } }
-        });
+        generateJsonSchemaMutate({ payload: { data: payload, config: { dataset: datasetId } } });
     };
 
     const startSchemaFromFiles = () => {
