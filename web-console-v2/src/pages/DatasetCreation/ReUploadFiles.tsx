@@ -12,6 +12,7 @@ import {
     getDatasetSaveErrorMessage
 } from '../../services/dataset';
 import { readJsonFileContents } from '../../services/utils';
+import { isFileUploadEnabled } from '../../services/configData';
 import AlertDialog from '../../components/AlertDialog/AlertDialog';
 import { useAlert } from '../../contexts/AlertContextProvider';
 import UploadFiles from './UploadFiles';
@@ -64,9 +65,22 @@ const ReUploadFiles = (props: any) => {
         toggleFileUploader(true);
     };
 
+    const generateSchema = () => {
+        const payload = Array.isArray(data) ? data : [data];
+        generateJsonSchemaMutate.mutate({
+            _data: {},
+            payload: { data: payload, config: { dataset: datasetId } }
+        });
+    };
+
     const uploadFiles = async (files: any[]) => {
         try {
             if (files && files.length > 0) {
+                if (!isFileUploadEnabled()) {
+                    setFilePaths([]);
+                    generateSchema();
+                    return;
+                }
                 const uploadData = await uploadFilesMutate({ files });
 
                 if (!_.isEmpty(uploadData)) {
@@ -82,12 +96,7 @@ const ReUploadFiles = (props: any) => {
                     const filePath = _.map(uploadData, 'filePath');
                     
                     setFilePaths(filePath);
-                    const payload = Array.isArray(data) ? data : [data];
-
-                    generateJsonSchemaMutate.mutate({
-                        _data: {},
-                        payload: { data: payload, config: { dataset: datasetId } }
-                    });
+                    generateSchema();
                 }
             }
         } catch (err) {

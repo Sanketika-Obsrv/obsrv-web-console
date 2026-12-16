@@ -29,6 +29,7 @@ import {
     getDatasetSaveErrorMessage
 } from 'services/dataset';
 import { readJsonFileContents } from 'services/utils';
+import { isFileUploadEnabled } from 'services/configData';
 import { theme } from 'theme';
 import { default as ingestionStyle, default as localStyles } from './Ingestion.module.css';
 import { DatasetType } from 'types/datasets';
@@ -276,6 +277,21 @@ const Ingestion = () => {
         }
     };
 
+    const fileUploadEnabled = isFileUploadEnabled();
+
+    const generateSchema = () => {
+        const payload = _.isArray(data) ? data : [data];
+        generateJsonSchemaMutate({
+            _data: {},
+            payload: { data: payload, config: { dataset: datasetId } }
+        });
+    };
+
+    const startSchemaFromFiles = () => {
+        if (fileUploadEnabled) uploadFilesMutate({ files });
+        else generateSchema();
+    };
+
     useEffect(() => {
         if (!_.isEmpty(uploadData)) {
             Promise.all(
@@ -284,21 +300,14 @@ const Ingestion = () => {
                 )
             );
 
-            const dataset = datasetId;
-
-            const payload = _.isArray(data) ? data : [data];
-
-            generateJsonSchemaMutate({
-                _data: {},
-                payload: { data: payload, config: { dataset } }
-            });
+            generateSchema();
         }
     }, [uploadData, uploadToUrlMutate, files, data, generateJsonSchemaMutate]);
 
     useEffect(() => {
-        if (!_.isEmpty(uploadData) && generateData) {
+        if ((!_.isEmpty(uploadData) || !fileUploadEnabled) && generateData) {
             const { schema } = generateData;
-            const filePaths = _.map(uploadData, 'filePath');
+            const filePaths = fileUploadEnabled ? _.map(uploadData, 'filePath') : [];
             let mergedEvent = {};
             if (data.length > 0) {
                 _.forEach(data, (item: any) => {
@@ -372,7 +381,7 @@ const Ingestion = () => {
         if(datasetIdParam === '<new>') {
             if (data || !_.isEmpty(files)) {
                 try {
-                    if (!_.isEmpty(files)) uploadFilesMutate({ files });
+                    if (!_.isEmpty(files)) startSchemaFromFiles();
                 } catch {
                     showAlert('Failed to upload schema', 'error');
                 }
@@ -382,7 +391,7 @@ const Ingestion = () => {
         } else {
             if (data || !_.isEmpty(files)) {
                 try {
-                    if (!_.isEmpty(files)) uploadFilesMutate({ files });
+                    if (!_.isEmpty(files)) startSchemaFromFiles();
                 } catch {
                     showAlert('Failed to upload schema', 'error');
                 }
