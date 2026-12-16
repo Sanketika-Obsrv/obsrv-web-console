@@ -74,5 +74,7 @@ export default {
         SSL_REQUIRED: env.KEYCLOAK_SSL_REQUIRED || 'external',
     },
     USER_TOKEN_EXPIRY: env.USER_TOKEN_EXPIRY || '86400',
-    STORAGE_TYPES: env.STORAGE_TYPES || '{"lake_house":true,"realtime_store":true}'
+    STORAGE_TYPES: env.STORAGE_TYPES || '{"lake_house":true,"realtime_store":true}',
+    // "false": create datasets without uploading the sample file (no object storage).
+    FILE_UPLOAD_ENABLED: env.FILE_UPLOAD_ENABLED || 'true',
 };

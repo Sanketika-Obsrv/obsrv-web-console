@@ -19,6 +19,8 @@ export const getSystemSetting = (variable: string) => {
     return _.get(config, variable);
 };
 
+export const isFileUploadEnabled = (): boolean => getSystemSetting('FILE_UPLOAD_ENABLED') !== false;
+
 export const setVersionKey = (value: string) => {
     if(!value) {
         return;
